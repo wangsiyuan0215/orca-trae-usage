@@ -1,15 +1,37 @@
-// The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
-export {}
+export type UsageStatus =
+  | 'loading'
+  | 'ready'
+  | 'stale'
+  | 'error'
+  | 'needs-auth'
+  | 'waiting-auth'
+  | 'missing-cli'
+  | 'encrypted'
+
+export type UsageModel = { name: string; money: number }
+
+export type UsageSnapshot = {
+  status: UsageStatus
+  reason: string | null
+  enterpriseName: string | null
+  cycle: { startAt: number; resetAt: number } | null
+  quotaLimit: number | null
+  money: number | null
+  entries: UsageModel[]
+  updatedAt: number | null
+  refreshing: boolean
+  error: string | null
+  needsCode: boolean
+}
 
 declare module 'orca' {
   interface PluginRequests {
-    /** The total the worker keeps in storage. */
-    'counter.get': { output: { total: number } }
-    /** Adds `by` to the stored total and answers the new total. */
-    'counter.add': { input: { by: number }; output: { total: number } }
+    'usage.get': { output: UsageSnapshot }
+    'usage.refresh': { output: UsageSnapshot }
+    'usage.authorize': { output: UsageSnapshot }
+    'usage.submitCode': { input: { code: string }; output: UsageSnapshot }
   }
   interface PluginPanelEvents {
-    /** Posted to every open panel after the total changes. */
-    'counter.changed': { total: number }
+    'usage.changed': UsageSnapshot
   }
 }

@@ -9,8 +9,8 @@ Orca plugin that shows the **current Trae CN enterprise account's billing-cycle 
 - **Plugin name:** Trae Usage (`orca-plugin.json` `name`)
 - **Plugin id:** `trae-usage` (panel id `trae-usage`). The folder is `orca-trae-usage` because plugin ids cannot start with `orca-`. Loaded locally as `local.trae-usage`.
 - **Current version:** see `orca-plugin.json` (do not hardcode here)
-- **Runtime:** Orca plugin manifest v2, `pluginApi: 1`, `execution: "trusted-worker"`. Worker is TypeScript (`src/worker.ts`, Orca transpiles, no build step). Panel is components TSX (`src/panel.tsx`, `ui: "components"`). Do not switch this repo to the HTML/JS panel used by Multi-Repo Git.
-- **Current tree:** Orca scaffold (counter panel + worker). Usage fetching, status bar, and authorize flow are not implemented yet.
+- **Runtime:** Orca plugin manifest v2, `pluginApi: 1`, `execution: "trusted-worker"`. Worker is TypeScript (`src/worker.ts`, Orca transpiles, no build step). Panel is components TSX (`src/panel.tsx`, `ui: "components"`). Do not switch this repo to an HTML panel. Match the Trae Usage 1.2.0 webview layout with catalog components.
+- **Current tree:** usage worker, authorize flow, status bar, and components panel are implemented. Listing cover and screenshots live in `media/`; README images live in `docs/images/`.
 - **Sibling products:** VS Code/Trae CN extension lives in `/Users/siyuan.wang/Works/trae-usage`. This plugin reuses its usage math and console APIs, not `icube.common.getToken`.
 
 ## Business problem
@@ -47,14 +47,19 @@ Match Trae Usage 1.2.0, not the earlier survey copy about today's spend and sess
 | --- | --- |
 | `orca-plugin.json` | Manifest: panel, later commands / status bar / settings / capabilities |
 | `src/protocol.ts` | Panel ↔ worker contract (`PluginRequests` / `PluginPanelEvents`) |
-| `src/worker.ts` | Activate: handlers, refresh loop, status bar, authorize. Today: counter scaffold |
-| `src/panel.tsx` | Components panel. Today: counter scaffold |
-| `src/panel.test.tsx` | Panel tests via `orca/testing` |
-| `src/worker.test.ts` | Worker tests via `orca/testing` |
+| `src/worker.ts` | Activate: handlers, refresh loop, status bar, authorize |
+| `src/auth.ts` | Find `traecli`, read `auth.json`, start `traecli login --enterprise` |
+| `src/api.ts` | Console usage HTTP: quota, model usage, user info |
+| `src/usage.ts` | Billing cycle, model-usage summarize, money formatting |
+| `src/panel.tsx` | Components panel: authorize states, quota, model table |
+| `src/i18n.ts` | English source strings and Simplified Chinese for `zh*` |
+| `src/locale.ts` | Worker locale: panel-stored Orca locale, else Orca `uiLanguage` / OS locale |
+| `src/*.test.ts` / `src/panel.test.tsx` | `orca/testing` tests; mock auth files and `fetch` |
 | `src/panel.check.ts` | `orca plugin check` scenarios |
 | `media/icon.png` | Plugin icon (from the Trae CN extension) |
+| `media/cover.png`, `media/screenshot-*.png` | Marketplace cover and screenshots |
+| `docs/images/` | README hero, panel and status-bar images |
 | `.orca/` | Generated typings, local screenshots — git-ignored |
-| Planned, not in tree yet | `src/auth.ts`, `src/api.ts`, `src/usage.ts`, matching `*.test.ts` |
 
 Port billing-cycle and summarize logic from `trae-usage/src/usage.js`. Do not copy the VS Code UI files.
 
@@ -100,17 +105,18 @@ Rules:
 - Do not refresh the token. On expiry, ask the user to authorize again (CLI writes a new login).
 - Do not decrypt `traecli_auth.age`, Keychain, Trae CN cookies, or Trae app storage.
 - Do not start login until the user clicks the status bar or the panel button. A desktop notification cannot run a command.
+- `traecli login --enterprise` already opens the browser. The plugin opens the printed URL only if the CLI reports it could not open a browser. A second window cannot reach the first login's localhost callback, so that page shows a paste code.
 - Authorizing replaces the machine's default Trae CLI login. Say that in the panel.
 - Resolve `traecli` from `PATH`, then `~/.local/bin`, `/usr/local/bin`, `/opt/homebrew/bin`. GUI Orca often has a short `PATH`.
 - If `auth.json` is missing and only an encrypted store exists, show that this CLI login cannot be read yet.
 
 ## Commands / UX surface (planned)
 
-- Status bar item `usage`: text like `12.34% (87.66% Left)` (≤ 64 chars). Tooltip is plain text (≤ 256): spend, quota, top models, updated time. Tones: `neutral` / `warning` / `danger`.
+- Status bar item `usage`: text like `Trae Usage: 12.34% (87.66% Left)` / `Trae 用量：12.34%（剩余 87.66%）` (≤ 64 chars). Tooltip is plain text (≤ 256): enterprise name and spend / quota. Tones: `neutral` / `warning` / `danger`. Worker locale follows the panel-stored Orca locale, then Orca `uiLanguage`, then the OS locale. Panel strings follow `env.locale`; catalog controls follow `env.theme`.
 - Clicking the status bar runs a command only. Orca has no API to open this panel. Needs-auth click starts authorize; otherwise refresh.
 - Commands: `traeUsage.refresh`, `traeUsage.authorize`
 - Setting: `billingResetDay` (integer, default 25), same fallback as the Trae CN extension
-- Panel: quota, cycle, models table, refresh, authorize / waiting / error states. English source strings; `zh*` locales use Simplified Chinese. Follow `env.locale` and `env.theme`.
+- Panel: quota, cycle, models table, refresh, authorize / waiting / error states. English source strings; `zh*` locales use Simplified Chinese. Follow `env.locale` and `env.theme`. Right-sidebar icon is the Trae mark as an inline path icon, scaled to a 24-unit viewBox so it matches neighboring tab icons; Orca draws it in the theme color. Status bar icons stay built-in names.
 - Refresh about every 3 minutes with jitter and backoff, matching 1.2.0. No window-focus event; the worker stays up because status bar items are contributed.
 - Notification (`notifications:show`) only reminds: click the status bar or open the Trae Usage panel.
 
@@ -140,7 +146,7 @@ Docs-only edits (`AGENTS.md`, comments) do not require a reload. Logs: `$O plugi
 
 ## Publish
 
-Private repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Sibling Trae CN extension is also private. Do not add the `orca-plugin` topic or catalog listing unless the user asks to make it public.
+Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Listing description, cover and screenshots follow `orca-multi-repo-git`. Do not add catalog listing unless the user asks. Do not commit screenshots that show tokens or `auth.json`.
 
 **Release constraint (required before every publish):**
 
@@ -162,7 +168,7 @@ Private repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Sibling Trae CN ex
 
 - **Smallest correct diff.** No new deps (there is no `package.json`), no abstractions, no drive-by refactors.
 - Worker: TypeScript, strict typings from `.orca/types`. Shared types live in `src/protocol.ts`.
-- Panel: components TSX, Orca catalog controls (`Stack`, `Row`, `Button`, `Progress`, `Table`, `Callout`, `EmptyState`, `Badge`). No custom HTML panel.
+- Panel: components TSX, Orca catalog controls. Layout follows the Trae Usage 1.2.0 webview: title and actions, cycle/reset, quota, model table, footer. Quota and model sections have no outer border or padding. No custom HTML panel.
 - UI strings: English in code, Simplified Chinese for `zh*` via a small dictionary. No i18n framework.
 - Leave one runnable check for non-trivial logic in the matching `*.test.ts`. Mock `auth.json` and `fetch`; never hit the live console from tests.
 - Field names come from observed responses, not guessed.
@@ -181,10 +187,11 @@ Private repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Sibling Trae CN ex
 
 | Goal | Touch |
 | --- | --- |
-| Status bar text / tooltip | planned `src/worker.ts` status-bar render |
-| Billing cycle / summarize | planned `src/usage.ts` (port from `trae-usage/src/usage.js`) |
-| Console HTTP | planned `src/api.ts` |
-| Read CLI login / start SSO | planned `src/auth.ts` |
+| Status bar text / tooltip | `updateStatusBar()` in `src/worker.ts` |
+| UI strings / locale | `src/i18n.ts`, `src/locale.ts` |
+| Billing cycle / summarize | `src/usage.ts` (ported from `trae-usage/src/usage.js`) |
+| Console HTTP | `src/api.ts` |
+| Read CLI login / start SSO | `src/auth.ts` |
 | Panel layout / authorize button | `src/panel.tsx` |
 | Request names | `src/protocol.ts` |
 | Manifest / commands / settings | `orca-plugin.json` |
