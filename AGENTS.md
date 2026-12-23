@@ -164,6 +164,15 @@ Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Listing description
 - Dedicated enterprise console host is unknown; keep a `baseUrl` setting only if a real dedicated host shows up.
 - Session-level usage detail is not in 1.2.0 and stays out unless asked.
 
+## Platform differences (required for every feature)
+
+Every feature must account for platform differences at both the **host** level and the **OS** level. Do not assume "Orca on macOS" just because that is the local dev machine.
+
+- **Host:** Orca versions differ in plugin API (`pluginApi`, `engines.orca`), capabilities, panel controls, and `env.locale` / `env.theme` fields. Use only APIs present in `.orca/types`; when a capability is missing, degrade rather than break the worker. GUI-launched Orca and terminal-launched Orca have different `PATH` / env.
+- **OS:** macOS / Windows / Linux. Build paths with `os.homedir()` + `path.join` (`~/.trae/cli/auth.json` becomes `%USERPROFILE%\.trae\cli\auth.json` on Windows). Resolving `traecli` must cover `.exe` / `.cmd` (`.cmd` needs `shell: true` to spawn) and per-OS install dirs, not just `/usr/local/bin` / `/opt/homebrew/bin`. The `0600` mode check is meaningless on Windows — do not fail on it. Opening the browser, line endings in CLI output, and process termination (`SIGTERM` vs Windows) also differ.
+- Local debug commands (`/Applications/Orca.app/...`) are for this machine only; do not bake them into code.
+- If a platform cannot be supported or verified, say so explicitly in the code (`shortcut:` comment) or under "Known ceilings" — never silently assume it works.
+
 ## Coding conventions for agents
 
 - **Smallest correct diff.** No new deps (there is no `package.json`), no abstractions, no drive-by refactors.
