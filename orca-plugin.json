@@ -1,0 +1,33 @@
+{
+  "manifestVersion": 2,
+  "id": "trae-usage",
+  "name": "Trae Usage",
+  "version": "0.1.0",
+  "description": "Billing-cycle AI usage and seat quota for Trae CN enterprise accounts, in the Orca status bar and sidebar.",
+  "author": { "name": "wangsiyuan0215" },
+  "repository": "https://github.com/wangsiyuan0215/orca-trae-usage",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "trae-usage",
+        "title": "Trae Usage",
+        "icon": "gauge",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    }
+  ]
+}
