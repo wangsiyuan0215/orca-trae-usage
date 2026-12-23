@@ -2,14 +2,38 @@
   "manifestVersion": 2,
   "id": "trae-usage",
   "name": "Trae Usage",
-  "version": "0.1.0",
-  "description": "Billing-cycle AI usage and seat quota for Trae CN enterprise accounts, in the Orca status bar and sidebar.",
+  "version": "1.0.0",
+  "description": "Trae CN enterprise seat quota and billing-cycle model spend in the Orca status bar and sidebar. Trae CN does not need to stay open.",
   "author": { "name": "wangsiyuan0215" },
   "repository": "https://github.com/wangsiyuan0215/orca-trae-usage",
   "license": "MIT",
   "icon": "media/icon.png",
+  "cover": {
+    "path": "media/cover.png",
+    "alt": "Trae Usage Enterprise hero: logo, Enterprise title, sidebar panel and status bar quota."
+  },
+  "screenshots": [
+    {
+      "path": "media/screenshot-panel.png",
+      "alt": "The Trae Usage panel in the dark theme: enterprise, cycle dates, seat quota and per-model spend.",
+      "caption": "Current cycle at a glance",
+      "theme": "dark"
+    },
+    {
+      "path": "media/screenshot-quota.png",
+      "alt": "The top of the Trae Usage panel: billing cycle, reset date, used quota, percent and remaining amount.",
+      "caption": "Cycle, quota and remaining",
+      "theme": "dark"
+    },
+    {
+      "path": "media/screenshot-status.png",
+      "alt": "The Orca status bar item showing Trae Usage used and remaining seat-quota percent.",
+      "caption": "Seat quota in the status bar",
+      "theme": "dark"
+    }
+  ],
   "engines": {
-    "orca": ">=1.4.246"
+    "orca": ">=1.4.274"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -19,15 +43,44 @@
       {
         "id": "trae-usage",
         "title": "Trae Usage",
-        "icon": "gauge",
+        "icon": {
+          "path": "M22 7.715L22 4.858L2 4.858L2 16.287L4.856 16.287L4.856 19.142L22 19.142L22 7.713ZM19.142 16.287L4.856 16.287L4.856 7.717L19.142 7.717L19.142 16.288ZM9.977 9.937L7.96 11.957L9.977 13.979L11.997 11.955L9.977 9.937ZM15.693 9.935L13.673 11.955L15.693 13.979L17.714 11.955L15.691 9.935Z",
+          "viewBox": "0 0 24 24",
+          "mode": "fill"
+        },
         "entry": "src/panel.tsx",
         "ui": "components"
+      }
+    ],
+    "commands": [
+      { "id": "traeUsage.refresh", "title": "Trae Usage: Refresh" },
+      { "id": "traeUsage.authorize", "title": "Trae Usage: Authorize enterprise login" },
+      { "id": "traeUsage.statusBar", "title": "Trae Usage: Status bar" }
+    ],
+    "statusBarItems": [
+      {
+        "id": "usage",
+        "text": "Trae Usage",
+        "icon": "gauge",
+        "tooltip": "Trae CN enterprise usage",
+        "command": "traeUsage.statusBar"
+      }
+    ],
+    "settings": [
+      {
+        "key": "billingResetDay",
+        "title": "Billing reset day",
+        "description": "Day of month when the Trae CN seat quota resets. Used when the console does not return cycle dates.",
+        "type": "integer",
+        "default": 25,
+        "minimum": 1,
+        "maximum": 31
       }
     ]
   },
   "capabilities": [
-    {
-      "kind": "storage:own"
-    }
+    { "kind": "storage:own" },
+    { "kind": "settings:own" },
+    { "kind": "notifications:show" }
   ]
 }
