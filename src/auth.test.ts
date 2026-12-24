@@ -330,11 +330,20 @@ test('resolves the CLI home and auth path from env and the home directory', asyn
 
 test('finds traecli on PATH with per-OS executable names', async () => {
   const dir = tempDir('trae-usage-path-')
-  const expected = join(dir, realPlatform.value === 'win32' ? 'traecli.cmd' : 'traecli')
-  writeFileSync(expected, '')
+  const winBin = join(dir, 'traecli.cmd')
+  const posixBin = join(dir, 'traecli')
+  writeFileSync(winBin, '')
+  writeFileSync(posixBin, '')
+  const expected = realPlatform.value === 'win32' ? winBin : posixBin
   try {
     await withEnv({ TRAECLI_PATH: undefined, PATH: dir }, () => {
       assert.equal(findTraecli(), expected)
+      setPlatform(realPlatform.value === 'win32' ? 'linux' : 'win32')
+      try {
+        assert.equal(findTraecli(), realPlatform.value === 'win32' ? posixBin : winBin)
+      } finally {
+        setPlatform(realPlatform.value)
+      }
     })
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -497,17 +506,28 @@ test('opens the printed link and stops login through POSIX branches on Windows',
   if (realPlatform.value !== 'win32') return
   const url = 'https://login.example.com/auth'
   const chunks = [{ after: 300, text: `Could not open a browser. ${url}\n`, stderr: true }]
+  const originalSpawn = cp.spawn
+  const browser = new EventEmitter() as EventEmitter & { unref: () => void }
+  browser.unref = () => {}
   await withFakeLogin({ chunks, stayMs: 2000 }, async () => {
     const logs: string[] = []
     await startEnterpriseLogin((message) => logs.push(message))
     setPlatform('darwin')
+    ;(cp as unknown as { spawn: unknown }).spawn = (...args: unknown[]) => {
+      if (args[0] === 'open') return browser
+      return (originalSpawn as (...a: unknown[]) => unknown)(...args)
+    }
+    syncBuiltinESMExports()
     try {
       await sleep(700)
+      browser.emit('error', new Error('open missing'))
       assert.equal(loginRunning(), true)
       stopLogin()
       await sleep(100)
       assert.equal(loginRunning(), false)
     } finally {
+      ;(cp as unknown as { spawn: unknown }).spawn = originalSpawn
+      syncBuiltinESMExports()
       setPlatform(realPlatform.value)
     }
   })
