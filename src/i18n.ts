@@ -24,13 +24,11 @@ const ZH: Record<string, string> = {
   'Finish enterprise login in the browser. If a code appears, open the Trae Usage panel and paste it.':
     '请在浏览器中完成企业登录。如果页面给出验证码，打开 Trae 用量面板并粘贴。',
   'If the browser shows a code, paste it in this panel.': '如果浏览器显示了验证码，请粘贴到这个面板。',
-  'Enterprise login did not finish.': '企业登录未完成。',
   'Enterprise login failed.': '企业登录失败。',
   'Enterprise login timed out.': '企业登录超时。',
   'Enterprise login is not waiting for a code.': '当前没有等待验证码。',
   'Authorizing replaces the default Trae CLI login on this machine.':
     '授权会替换本机默认的 Trae CLI 登录。',
-  'Current enterprise': '当前企业',
   'Current billing cycle': '当前账期',
   'Seat quota resets': '席位额度重置日',
   'Seat quota': '当前方案额度',
@@ -56,8 +54,6 @@ const ZH: Record<string, string> = {
   'Trae Usage needs enterprise login': 'Trae 用量需要登录企业账号',
   'Click the status bar, or open the Trae Usage panel to authorize':
     '点击状态栏，或打开 Trae 用量面板完成授权',
-  '{0} days left': '还有 {0} 天',
-  '{0}% used': '已用 {0}%',
   'Trae Usage: {0}% ({1}% Left)': 'Trae 用量：{0}%（剩余 {1}%）',
   'Trae Usage: {0}': 'Trae 用量：{0}',
   'Model usage request rejected the CLI login (HTTP {0}).': '模型用量请求拒绝了当前 CLI 登录（HTTP {0}）。',

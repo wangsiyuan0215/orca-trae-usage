@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
@@ -27,6 +27,7 @@ type TraeAuthFile = {
 
 let loginChild: ChildProcess | null = null
 let loginOutput = ''
+let authMtimeAtLogin = 0
 
 export function cliHome(): string {
   // shortcut: Orca workers keep HOME, not TRAECLI_HOME. Custom CLI homes need that env passed through.
@@ -37,6 +38,10 @@ export function cliHome(): string {
 
 export function authPath(): string {
   return join(cliHome(), 'auth.json')
+}
+
+function authMtime(): number {
+  return statSync(authPath(), { throwIfNoEntry: false })?.mtimeMs ?? 0
 }
 
 export function findTraecli(): string | null {
@@ -120,7 +125,15 @@ export function loginRunning(): boolean {
 
 export function stopLogin(): void {
   if (!loginChild) return
-  loginChild.kill('SIGTERM')
+  // A .cmd login runs under cmd.exe; killing only that shell leaves traecli holding the callback port.
+  if (process.platform === 'win32' && loginChild.pid) {
+    spawn('taskkill', ['/pid', String(loginChild.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on(
+      'error',
+      () => {}
+    )
+  } else {
+    loginChild.kill('SIGTERM')
+  }
   loginChild = null
   loginOutput = ''
 }
@@ -139,6 +152,7 @@ export async function startEnterpriseLogin(log: (message: string) => void): Prom
   if (!bin) throw new Error('Trae CLI is not installed.')
   if (loginRunning()) return
   loginOutput = ''
+  authMtimeAtLogin = authMtime()
 
   const options: SpawnOptions = {
     env: { ...process.env, TRAECLI_HOME: cliHome(), TRAE_HOME: process.env.TRAE_HOME || join(homedir(), '.trae') },
@@ -177,7 +191,8 @@ export async function waitForEnterpriseLogin(
   const started = Date.now()
   while (Date.now() - started < timeoutMs) {
     const auth = readAuth()
-    if (auth.kind === 'ready') {
+    // An old, server-rejected token can still look ready; only a rewritten auth.json is a new login.
+    if (auth.kind === 'ready' && authMtime() !== authMtimeAtLogin) {
       stopLogin()
       return auth
     }

@@ -1,4 +1,7 @@
+import cp from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, test } from 'orca/testing'
@@ -632,6 +635,53 @@ test('waits for a ready login and stops the CLI process', async () => {
     const auth = await waitForEnterpriseLogin((message) => logs.push(message), 5000)
     assert.equal(auth.kind, 'ready')
     assert.equal(loginRunning(), false)
+  })
+})
+
+test('keeps a re-authorize running until auth.json is rewritten over a still-valid old login', async () => {
+  const enterprise = authFile({
+    access_token: 'token',
+    user_id: '9',
+    login_method: 'trae_tob_browser',
+    expires_at: '2099-01-01T00:00:00.000Z'
+  })
+  await withFakeLogin({ stayMs: 5000 }, async ({ home }) => {
+    writeFileSync(join(home, 'auth.json'), enterprise)
+    await startEnterpriseLogin(() => {})
+    const waiting = waitForEnterpriseLogin(() => {}, 5000)
+    await sleep(900)
+    assert.equal(loginRunning(), true)
+    writeFileSync(join(home, 'auth.json'), enterprise)
+    assert.equal((await waiting).kind, 'ready')
+    assert.equal(loginRunning(), false)
+  })
+})
+
+test('stops a Windows login with a process-tree kill', async () => {
+  const calls: unknown[][] = []
+  const originalSpawn = cp.spawn
+  const taskkill = new EventEmitter()
+  await withFakeLogin({ stayMs: 800 }, async () => {
+    await startEnterpriseLogin(() => {})
+    try {
+      setPlatform('win32')
+      ;(cp as unknown as { spawn: unknown }).spawn = (...args: unknown[]) => {
+        calls.push(args.slice(0, 2))
+        return taskkill
+      }
+      syncBuiltinESMExports()
+      stopLogin()
+      taskkill.emit('error', new Error('taskkill missing'))
+    } finally {
+      setPlatform(realPlatform.value)
+      ;(cp as unknown as { spawn: unknown }).spawn = originalSpawn
+      syncBuiltinESMExports()
+    }
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0]![0], 'taskkill')
+    assert.deepEqual((calls[0]![1] as string[]).filter((arg) => arg.startsWith('/')), ['/pid', '/T', '/F'])
+    assert.equal(loginRunning(), false)
+    await sleep(900)
   })
 })
 

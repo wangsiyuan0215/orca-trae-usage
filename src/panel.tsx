@@ -21,6 +21,7 @@ import {
 } from 'orca'
 import { t as translateKey, translate } from './i18n'
 import type { UsageSnapshot } from './protocol'
+import { formatMoney, formatQuota, usedPercent } from './usage'
 
 const ACCOUNT_URL = 'https://console.enterprise.trae.cn/personal/account'
 
@@ -29,10 +30,6 @@ const code = atom('')
 const busy = atom(false)
 
 const t = (key: string): string => translateKey(env.locale, key)
-
-const money = (value: number | null) => `¥${Number(value || 0).toFixed(3)}`
-const quota = (value: number | null) =>
-  `¥${Number(value || 0).toLocaleString(env.locale, { maximumFractionDigits: 3 })}`
 
 const pad = (value: number) => String(value).padStart(2, '0')
 const formatDate = (value: number) => {
@@ -134,8 +131,7 @@ export default function Panel() {
     return <AuthView data={data} />
   }
 
-  const used = data.quotaLimit && data.money != null ? Math.max(0, (data.money / data.quotaLimit) * 100) : 0
-  const remaining = data.quotaLimit != null && data.money != null ? Math.max(0, data.quotaLimit - data.money) : 0
+  const used = data.quotaLimit != null && data.money != null ? usedPercent(data.money, data.quotaLimit) : 0
   const refreshing = read(busy) || data.refreshing
 
   return (
@@ -180,8 +176,8 @@ export default function Panel() {
             <Stack gap="xs">
               <Text muted>{t('Seat quota')}</Text>
               <Row gap="xs" align="end">
-                <Heading level={2}>{money(data.money)}</Heading>
-                <Text muted>{`/ ${quota(data.quotaLimit)}`}</Text>
+                <Heading level={2}>{formatMoney(data.money)}</Heading>
+                <Text muted>{`/ ${formatQuota(data.quotaLimit, env.locale)}`}</Text>
               </Row>
             </Stack>
             <Text weight="semibold" tone="accent">
@@ -189,11 +185,11 @@ export default function Panel() {
             </Text>
           </Row>
           <Progress label={t('Seat quota used')} labelHidden value={Math.min(100, used)} />
-          <Text muted>{`${t('Remaining')}: ${money(remaining)}`}</Text>
+          <Text muted>{`${t('Remaining')}: ${formatMoney(Math.max(0, data.quotaLimit - data.money))}`}</Text>
         </Stack>
-      ) : (
+      ) : data.status === 'loading' ? (
         <EmptyState title={t('Loading current billing cycle usage…')} />
-      )}
+      ) : null}
 
       <Stack gap="sm">
         <Heading level={2}>{t('Usage by Model (Current Billing Cycle)')}</Heading>
@@ -205,7 +201,7 @@ export default function Panel() {
           ]}
           rows={data.entries.map((entry) => ({
             key: entry.name,
-            cells: { model: entry.name, spend: money(entry.money) }
+            cells: { model: entry.name, spend: formatMoney(entry.money) }
           }))}
           emptyText={t('No usage in this billing cycle.')}
           maxHeight="lg"

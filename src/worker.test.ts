@@ -199,6 +199,7 @@ test('asks for enterprise login when CLI is on PAT', async () => {
     assert.match(String(snapshot.reason), /personal access token/)
     assert.equal(JSON.stringify(snapshot).includes('token-value'), false)
     assert.equal(lastStatus(host)?.text, 'Trae Usage: Authorize')
+    assert.equal(host.callsOf('notifications.show').length, 1)
     assert.deepEqual(worker.refusals, [])
   })
 })
@@ -291,6 +292,7 @@ test('reports every non-ready auth state in the status bar', async () => {
             assert.equal(status?.tooltip, item.tooltip, item.name)
             assert.equal(status?.tone, 'warning', item.name)
             assert.equal(status?.icon, 'warning', item.name)
+            assert.equal(host.callsOf('notifications.show').length, 0, item.name)
           }
         )
       } finally {
@@ -680,21 +682,36 @@ test('authorize surfaces spawn failures with a fallback message', async () => {
   })
 })
 
-test('stops watching the login when auth state leaves waiting', async () => {
-  await withCli({ auth: patAuth(), cliState: { stayMs: 60000 } }, async () => {
-    const host = mockHost({ settings: { billingResetDay: 25 }, storage: { locale: 'en-US' } })
-    const worker = await mountWorker(main, { host })
-    assert.equal((await worker.request('usage.authorize')).status, 'waiting-auth')
-    const refreshed = await worker.request('usage.refresh')
-    assert.equal(refreshed.status, 'needs-auth')
-    const realNow = Date.now
-    Date.now = () => realNow() + 10_000
-    try {
-      await sleep(450)
-      assert.equal((await worker.request('usage.get')).status, 'needs-auth')
-    } finally {
-      Date.now = realNow
+test('keeps waiting for browser login and its code input when a poll refresh runs', async () => {
+  await withCli(
+    { auth: patAuth(), cliState: { stdout: 'If the screen shows a code, paste it below\n', stayMs: 60000 } },
+    async () => {
+      const host = mockHost({ settings: { billingResetDay: 25 }, storage: { locale: 'en-US' } })
+      const worker = await mountWorker(main, { host })
+      assert.equal((await worker.request('usage.authorize')).status, 'waiting-auth')
+      await waitForValue(() => worker.request('usage.get'), (snapshot) => snapshot.needsCode)
+      const refreshed = await worker.request('usage.refresh')
+      assert.equal(refreshed.status, 'waiting-auth')
+      assert.equal(refreshed.needsCode, true)
+      assert.equal(lastStatus(host)?.text, 'Trae Usage: Waiting…')
     }
+  )
+})
+
+test('keeps working when the status bar update fails', async () => {
+  await withCli({ auth: patAuth(), cliState: null }, async () => {
+    const host = mockHost({
+      settings: { billingResetDay: 25 },
+      storage: { locale: 'en-US' },
+      results: {
+        'statusBar.update': () => {
+          throw hostError('not_permitted', 'status bar is off')
+        }
+      }
+    })
+    const worker = await mountWorker(main, { host })
+    assert.equal((await worker.request('usage.refresh')).status, 'needs-auth')
+    assert.ok(worker.logs.includes('status bar update failed'))
   })
 })
 

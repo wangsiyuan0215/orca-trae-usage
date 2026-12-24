@@ -188,10 +188,20 @@ test('shows stale and error states with quota fallbacks', async () => {
   })
   const errorView = await mount(panel, { host: errorHost, locale: 'en-US' })
   assert.match(JSON.stringify(errorView.tree()), /Usage is unavailable/)
-  assert.ok(errorView.find({ text: 'Loading current billing cycle usage…' }))
+  assert.equal(JSON.stringify(errorView.tree()).includes('Loading current billing cycle usage…'), false)
   assert.match(JSON.stringify(errorView.tree()), /Not updated yet/)
   assert.deepEqual(errorView.errors, [])
   await errorView.unmount()
+
+  const loadingHost = mockHost({
+    requests: {
+      'usage.get': () => ({ ...ready, status: 'loading', quotaLimit: null, money: null, updatedAt: null })
+    }
+  })
+  const loadingView = await mount(panel, { host: loadingHost, locale: 'en-US' })
+  assert.match(JSON.stringify(loadingView.tree()), /Loading current billing cycle usage…/)
+  assert.deepEqual(loadingView.errors, [])
+  await loadingView.unmount()
 
   const zeroHost = mockHost({
     requests: {

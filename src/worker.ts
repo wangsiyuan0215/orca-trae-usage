@@ -127,7 +127,7 @@ async function currentLocale(orca: OrcaWorkerApi): Promise<string> {
 
 function publish(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.post('usage.changed', state)
-  return updateStatusBar(orca)
+  return updateStatusBar(orca).catch(() => orca.log('status bar update failed'))
 }
 
 async function updateStatusBar(orca: OrcaWorkerApi): Promise<void> {
@@ -195,19 +195,21 @@ async function notifyAuth(orca: OrcaWorkerApi): Promise<void> {
   }
 }
 
-async function refresh(orca: OrcaWorkerApi, { manual = false } = {}): Promise<UsageSnapshot> {
+async function refresh(orca: OrcaWorkerApi): Promise<UsageSnapshot> {
   if (refreshPromise) return refreshPromise
-  refreshPromise = runRefresh(orca, manual).finally(() => {
+  refreshPromise = runRefresh(orca).finally(() => {
     refreshPromise = null
   })
   return refreshPromise
 }
 
-async function runRefresh(orca: OrcaWorkerApi, manual: boolean): Promise<UsageSnapshot> {
+async function runRefresh(orca: OrcaWorkerApi): Promise<UsageSnapshot> {
+  const auth = readAuth()
+  // A poll during browser login must not drop the waiting state and its code input.
+  if (auth.kind !== 'ready' && authorizePromise) return state
   state = { ...state, refreshing: true, needsCode: loginNeedsCode() }
   await publish(orca)
 
-  const auth = readAuth()
   if (auth.kind !== 'ready') {
     const blocked = authStatus(auth)
     const stored = snapshotFromStore(await orca.storage.get(SNAPSHOT))
@@ -216,11 +218,8 @@ async function runRefresh(orca: OrcaWorkerApi, manual: boolean): Promise<UsageSn
       refreshing: false
     }
     if (stored) applyStored(stored, blocked.status)
-    state.reason = blocked.reason
-    if (blocked.status === 'needs-auth' || blocked.status === 'missing-cli' || blocked.status === 'encrypted') {
-      await notifyAuth(orca)
-    }
-    publish(orca)
+    if (blocked.status !== 'missing-cli') await notifyAuth(orca)
+    await publish(orca)
     return state
   }
 
@@ -285,7 +284,6 @@ function stopSchedule(): void {
 
 async function finishAuthorize(orca: OrcaWorkerApi): Promise<void> {
   const watch = setInterval(() => {
-    if (state.status !== 'waiting-auth') return
     const needsCode = loginNeedsCode()
     if (needsCode === state.needsCode) return
     state = { ...state, needsCode }
@@ -305,7 +303,7 @@ async function finishAuthorize(orca: OrcaWorkerApi): Promise<void> {
       return
     }
     resetEnterpriseCache()
-    await refresh(orca, { manual: true })
+    await refresh(orca)
   } catch (error) {
     const message = errorMessage(error, 'Enterprise login failed.')
     state = { ...state, status: 'needs-auth', reason: message, error: message, needsCode: false }
@@ -357,7 +355,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     if (state.status === 'waiting-auth') state = { ...state, needsCode: loginNeedsCode() }
     return state
   })
-  orca.panels.handle('usage.refresh', async () => refresh(orca, { manual: true }))
+  orca.panels.handle('usage.refresh', async () => refresh(orca))
   orca.panels.handle('usage.authorize', async () => authorize(orca))
   orca.panels.handle('usage.submitCode', async ({ code }) => {
     if (typeof code !== 'string' || !code.trim()) throw Object.assign(new Error('Code is required.'), { code: 'invalid_params' })
@@ -368,7 +366,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   })
 
   orca.commands.register('traeUsage.refresh', async () => {
-    const next = await refresh(orca, { manual: true })
+    const next = await refresh(orca)
     return next.status
   })
   orca.commands.register('traeUsage.authorize', async () => {
@@ -380,12 +378,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       if (state.status !== 'waiting-auth') await authorize(orca)
       return state.status
     }
-    const next = await refresh(orca, { manual: true })
+    const next = await refresh(orca)
     return next.status
   })
 
   orca.settings.onDidChange(() => {
-    void refresh(orca, { manual: true })
+    void refresh(orca)
   })
   orca.storage.onDidChange((change) => {
     if (change.key === LOCALE) void updateStatusBar(orca)
