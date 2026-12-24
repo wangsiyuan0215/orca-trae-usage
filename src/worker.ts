@@ -125,9 +125,9 @@ async function currentLocale(orca: OrcaWorkerApi): Promise<string> {
   return detectLocale(typeof stored === 'string' ? stored : null)
 }
 
-function publish(orca: OrcaWorkerApi): void {
+function publish(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.post('usage.changed', state)
-  void updateStatusBar(orca)
+  return updateStatusBar(orca)
 }
 
 async function updateStatusBar(orca: OrcaWorkerApi): Promise<void> {
@@ -135,9 +135,13 @@ async function updateStatusBar(orca: OrcaWorkerApi): Promise<void> {
   let text = t(locale, 'Trae Usage')
   let tooltip = t(locale, 'Trae CN enterprise usage')
   let tone: 'neutral' | 'warning' | 'danger' = 'neutral'
-  let icon: 'gauge' | 'warning' | 'error' = 'gauge'
+  let icon: 'gauge' | 'refresh' | 'warning' | 'error' = 'gauge'
 
-  if (state.status === 'missing-cli') {
+  if (state.refreshing) {
+    text = statusLabel(locale, 'Refreshing…')
+    tooltip = t(locale, 'Loading current billing cycle usage…')
+    icon = 'refresh'
+  } else if (state.status === 'missing-cli') {
     text = statusLabel(locale, 'CLI missing')
     tooltip = translate(locale, state.reason) || text
     tone = 'warning'
@@ -201,7 +205,7 @@ async function refresh(orca: OrcaWorkerApi, { manual = false } = {}): Promise<Us
 
 async function runRefresh(orca: OrcaWorkerApi, manual: boolean): Promise<UsageSnapshot> {
   state = { ...state, refreshing: true, needsCode: loginNeedsCode() }
-  publish(orca)
+  await publish(orca)
 
   const auth = readAuth()
   if (auth.kind !== 'ready') {
@@ -257,7 +261,7 @@ async function runRefresh(orca: OrcaWorkerApi, manual: boolean): Promise<UsageSn
     }
   }
 
-  publish(orca)
+  await publish(orca)
   return state
 }
 

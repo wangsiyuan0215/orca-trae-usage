@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "trae-usage",
   "name": "Trae Usage",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Trae CN enterprise seat quota and billing-cycle model spend in the Orca status bar and sidebar. Trae CN does not need to stay open.",
   "author": { "name": "wangsiyuan0215" },
   "repository": "https://github.com/wangsiyuan0215/orca-trae-usage",

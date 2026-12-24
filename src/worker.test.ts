@@ -769,6 +769,42 @@ test('routes status bar commands for ready, waiting, encrypted and missing CLI s
   }
 })
 
+test('shows loading in the status bar during a status bar click refresh', async () => {
+  let gate: Promise<void> | null = null
+  let release: (() => void) | null = null
+  let gated = false
+  const restoreFetch = installFetch(async (url) => {
+    const path = route(url)
+    if (path === 'info') return okInfo()
+    if (gated && gate) await gate
+    return path === 'model' ? okModel() : okQuota()
+  })
+  try {
+    await withCli({ auth: enterpriseAuth(), cliState: null }, async () => {
+      const host = mockHost({ settings: { billingResetDay: 25 }, storage: { locale: 'zh-CN' } })
+      const worker = await mountWorker(main, { host })
+      assert.equal((await worker.request('usage.get')).status, 'ready')
+      assert.match(lastStatus(host)?.text ?? '', /^Trae 用量：10\.00%/)
+
+      gated = true
+      gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const pending = worker.command('traeUsage.statusBar')
+      await waitFor(() => lastStatus(host)?.text === 'Trae 用量：刷新中…')
+      assert.equal(lastStatus(host)?.icon, 'refresh')
+      assert.equal(lastStatus(host)?.tone, 'neutral')
+
+      release!()
+      assert.equal(await pending, 'ready')
+      assert.match(lastStatus(host)?.text ?? '', /^Trae 用量：10\.00%/)
+      assert.equal(lastStatus(host)?.icon, 'gauge')
+    })
+  } finally {
+    restoreFetch()
+  }
+})
+
 test('wires settings, storage and polling listeners through a stub host', async () => {
   const realSetTimeout = globalThis.setTimeout
   const pending: Array<() => void> = []
