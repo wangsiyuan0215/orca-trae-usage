@@ -44,11 +44,11 @@ const npmCli =
     ? join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')
     : join(dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')
 
-function run(args) {
-  const result = spawnSync(process.execPath, args, { stdio: 'inherit' })
+function run(args, cwd) {
+  const result = spawnSync(process.execPath, args, { stdio: 'inherit', cwd })
   if (result.error) throw result.error
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
 
-run([npmCli, 'install', '--prefix', dir, '--no-audit', '--no-fund', '--ignore-scripts'])
-run([join(dir, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(dir, 'tsconfig.json')])
+run([npmCli, 'install', '--no-audit', '--no-fund', '--ignore-scripts'], dir)
+run([join(dir, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(dir, 'tsconfig.json')], root)

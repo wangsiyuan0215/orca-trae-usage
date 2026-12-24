@@ -164,7 +164,12 @@ Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Releases are an ann
 
       ```bash
       SHA="$(git rev-parse HEAD)"
-      RUN_ID="$(gh run list --workflow test.yml --event push --branch main --commit "$SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+      RUN_ID=""
+      for _ in $(seq 1 15); do
+        RUN_ID="$(gh run list --workflow test.yml --event push --branch main --commit "$SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+        test -n "$RUN_ID" && break
+        sleep 2
+      done
       test -n "$RUN_ID" && gh run watch "$RUN_ID" --exit-status &&
         SHA="$SHA" gh run view "$RUN_ID" --json headSha,conclusion,jobs --jq '
           (.headSha == env.SHA) and (.conclusion == "success") and
