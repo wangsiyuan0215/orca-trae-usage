@@ -1,0 +1,65 @@
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS is tested locally before each release (AGENTS.md, Publish).
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      # `orca plugin test` runs on the node on PATH; src/locale.ts needs node:sqlite (22.13+).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install Orca (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          gh release download -R stablyai/orca --pattern 'orca-ide_*_amd64.deb' -D "$RUNNER_TEMP"
+          sudo apt-get update
+          sudo apt-get install -y "$RUNNER_TEMP"/orca-ide_*_amd64.deb
+          echo "ORCA=$(command -v orca-ide || dpkg -L orca-ide | grep -m1 '/bin/orca-ide$')" >> "$GITHUB_ENV"
+
+      - name: Install Orca (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          gh release download -R stablyai/orca --pattern 'orca-windows-setup.exe' -D $env:RUNNER_TEMP
+          Start-Process -Wait -FilePath "$env:RUNNER_TEMP\orca-windows-setup.exe" -ArgumentList '/S'
+          $cli = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", $env:ProgramFiles -Recurse -Filter orca.cmd -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $cli) { throw 'orca.cmd not found after install' }
+          "ORCA=$($cli.FullName)" >> $env:GITHUB_ENV
+
+      - name: Validate, check, test and typecheck
+        shell: pwsh
+        run: |
+          & $env:ORCA --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:ORCA plugin validate .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:ORCA plugin types .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:ORCA plugin check .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:ORCA plugin test .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/typecheck.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

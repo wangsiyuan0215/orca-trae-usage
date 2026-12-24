@@ -66,10 +66,14 @@ The trusted worker reads the local Trae CLI login and calls the TRAE enterprise 
 orca plugin validate .
 orca plugin test .
 orca plugin check .
+orca plugin types .
+node scripts/typecheck.mjs
 orca plugin dev watch .
 ```
 
-The worker is `src/worker.ts`. The panel is components TSX in `src/panel.tsx`. `src/protocol.ts` types both sides. There is no build step.
+The worker is `src/worker.ts`. The panel is components TSX in `src/panel.tsx`. `src/protocol.ts` types both sides. There is no build step. `node scripts/typecheck.mjs` runs strict TypeScript checking with `@types/node` inside git-ignored `.orca/typecheck`.
+
+GitHub Actions (`test.yml`) runs `validate`, `check`, `test` and typecheck on Ubuntu and Windows on every push. Every release is tagged only after that CI passes for the release commit and `validate`, `check`, `test` and typecheck also pass locally on macOS.
 
 ## License
 

@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
@@ -40,12 +40,15 @@ export function authPath(): string {
 }
 
 export function findTraecli(): string | null {
+  const override = process.env.TRAECLI_PATH?.trim()
+  if (override && existsSync(override)) return override
   const names = process.platform === 'win32' ? ['traecli.exe', 'traecli.cmd', 'traecli'] : ['traecli']
   const dirs = [
     ...(process.env.PATH || '').split(delimiter),
     join(homedir(), '.local', 'bin'),
     '/usr/local/bin',
-    '/opt/homebrew/bin'
+    '/opt/homebrew/bin',
+    ...(process.platform === 'win32' && process.env.APPDATA ? [join(process.env.APPDATA, 'npm')] : [])
   ]
   for (const dir of dirs) {
     if (!dir) continue
@@ -102,7 +105,7 @@ function extractUrl(text: string): string | null {
 function openBrowser(url: string): void {
   const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open'
   const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url]
-  spawn(command, args, { stdio: 'ignore', detached: true }).unref()
+  spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true }).unref()
 }
 
 export function loginRunning(): boolean {
@@ -131,10 +134,15 @@ export async function startEnterpriseLogin(log: (message: string) => void): Prom
   if (loginRunning()) return
   loginOutput = ''
 
-  const child = spawn(bin, ['login', '--enterprise'], {
+  const options: SpawnOptions = {
     env: { ...process.env, TRAECLI_HOME: cliHome(), TRAE_HOME: process.env.TRAE_HOME || join(homedir(), '.trae') },
-    stdio: ['pipe', 'pipe', 'pipe']
-  })
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true
+  }
+  const child =
+    process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin)
+      ? spawn(`"${bin.replace(/"/g, '')}"`, ['login', '--enterprise'], { ...options, shell: true })
+      : spawn(bin, ['login', '--enterprise'], options)
   loginChild = child
   let opened = false
 

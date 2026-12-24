@@ -56,6 +56,8 @@ Match Trae Usage 1.2.0, not the earlier survey copy about today's spend and sess
 | `src/locale.ts` | Worker locale: panel-stored Orca locale, else Orca `uiLanguage` / OS locale |
 | `src/*.test.ts` / `src/panel.test.tsx` | `orca/testing` tests; mock auth files and `fetch` |
 | `src/panel.check.ts` | `orca plugin check` scenarios |
+| `scripts/typecheck.mjs` | Strict `tsc` check with `@types/node` inside git-ignored `.orca/typecheck` |
+| `.github/workflows/test.yml` | GitHub Actions: validate, types, check, test and typecheck on Ubuntu and Windows |
 | `media/icon.png` | Plugin icon (from the Trae CN extension) |
 | `media/cover.png`, `media/screenshot-*.png` | Marketplace cover and screenshots |
 | `docs/images/` | README hero, panel and status-bar images |
@@ -107,7 +109,7 @@ Rules:
 - Do not start login until the user clicks the status bar or the panel button. A desktop notification cannot run a command.
 - `traecli login --enterprise` already opens the browser. The plugin opens the printed URL only if the CLI reports it could not open a browser. A second window cannot reach the first login's localhost callback, so that page shows a paste code.
 - Authorizing replaces the machine's default Trae CLI login. Say that in the panel.
-- Resolve `traecli` from `PATH`, then `~/.local/bin`, `/usr/local/bin`, `/opt/homebrew/bin`. GUI Orca often has a short `PATH`.
+- Resolve `traecli` from `TRAECLI_PATH` (override, also used by tests), then `PATH`, `~/.local/bin`, `/usr/local/bin`, `/opt/homebrew/bin` (plus `%APPDATA%\npm` on Windows). GUI Orca often has a short `PATH`.
 - If `auth.json` is missing and only an encrypted store exists, show that this CLI login cannot be read yet.
 
 ## Commands / UX surface (planned)
@@ -127,11 +129,12 @@ O=/Applications/Orca.app/Contents/Resources/bin/orca   # `orca` is not on PATH o
 $O plugin validate .
 $O plugin test .
 $O plugin check .
-npx tsc -p .
+$O plugin types .          # refreshes .orca/types for this Orca
+node scripts/typecheck.mjs # strict tsc with @types/node
 $O plugin dev watch .   # load + stream logs/reloads
 ```
 
-`npx tsc -p .` uses `.orca/types`. Missing `@types/node` is expected (no `package.json`); anything else is real.
+Plain `npx tsc -p .` is wrong here: there is no local `typescript` (npx fetches the placeholder `tsc` package) and `node` types are not in `.orca/types/tsconfig.json`. Use `node scripts/typecheck.mjs`. Tests inject a fake `traecli` through `TRAECLI_PATH` + `TRAECLI_HOME`, so they pass on machines without Trae CLI. `plugin check` mounts the panel with the real worker: with an enterprise CLI login on the machine it renders live/cached usage, and without `traecli` it renders the CLI-missing state.
 
 ## Local sync (Orca dev plugin)
 
@@ -146,7 +149,7 @@ Docs-only edits (`AGENTS.md`, comments) do not require a reload. Logs: `$O plugi
 
 ## Publish
 
-Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Listing description, cover and screenshots follow `orca-multi-repo-git`. Do not add catalog listing unless the user asks. Do not commit screenshots that show tokens or `auth.json`.
+Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Releases are an annotated tag `vX.Y.Z` plus a GitHub Release whose notes are that version's CHANGELOG section (see `v1.0.0`). Listing description, cover and screenshots follow `orca-multi-repo-git`. Do not add catalog listing unless the user asks. Do not commit screenshots that show tokens or `auth.json`.
 
 **Release constraint (required before every publish):**
 
@@ -155,7 +158,36 @@ Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Listing description
 3. **Tooling-only changes get no version bump and no release.**
 4. If the pitch changes, update `orca-plugin.json` `description` and `README.md` together.
 5. Bump `orca-plugin.json` `version` and write the CHANGELOG section in the same release commit.
-6. **Before any real publish, the user must confirm the CHANGELOG content.** Local `dev reload` is not a publish.
+6. **Tag only a tested commit — Windows and Linux via GitHub Actions, macOS locally.** Never create the tag or GitHub Release until **all three** pass on the exact release commit:
+   1. Commit the version + CHANGELOG release commit on `main` (clean working tree) and push it: `git push origin main`.
+   2. Windows + Linux CI: wait for the `test.yml` run of that exact commit and require `success` (if the run does not appear immediately after push, retry `gh run list` after a few seconds):
+
+      ```bash
+      SHA="$(git rev-parse HEAD)"
+      RUN_ID="$(gh run list --workflow test.yml --event push --branch main --commit "$SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+      test -n "$RUN_ID" && gh run watch "$RUN_ID" --exit-status &&
+        SHA="$SHA" gh run view "$RUN_ID" --json headSha,conclusion,jobs --jq '
+          (.headSha == env.SHA) and (.conclusion == "success") and
+          ([.jobs[] | .name | select(startswith("test ("))] | sort == ["test (ubuntu-latest)", "test (windows-latest)"]) and
+          ([.jobs[] | .conclusion] | all(. == "success"))' | grep -q true
+      ```
+   3. macOS locally on the same commit and clean working tree:
+
+      ```bash
+      O=/Applications/Orca.app/Contents/Resources/bin/orca
+      test -z "$(git status --porcelain)" && test "$(git rev-parse HEAD)" = "$SHA" &&
+        "$O" plugin validate . && "$O" plugin check . && "$O" plugin test . &&
+        "$O" plugin types . && node scripts/typecheck.mjs
+      ```
+
+   If any of the three fails or is still running, do not tag or create the GitHub Release.
+7. **Before any real publish, the user must confirm the CHANGELOG content.** Show the proposed section and wait for explicit approval. Local `dev reload` is not a publish.
+8. Only after 6 and 7 pass, create and push the tag and GitHub Release for `vX.Y.Z` (replacing `X.Y.Z` with the new version):
+
+   ```bash
+   git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z
+   gh release create vX.Y.Z --title vX.Y.Z --notes "<the confirmed CHANGELOG section for X.Y.Z, starting at '## X.Y.Z — date'>"
+   ```
 
 ## Pending decisions / open questions
 
@@ -169,13 +201,13 @@ Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Listing description
 Every feature must account for platform differences at both the **host** level and the **OS** level. Do not assume "Orca on macOS" just because that is the local dev machine.
 
 - **Host:** Orca versions differ in plugin API (`pluginApi`, `engines.orca`), capabilities, panel controls, and `env.locale` / `env.theme` fields. Use only APIs present in `.orca/types`; when a capability is missing, degrade rather than break the worker. GUI-launched Orca and terminal-launched Orca have different `PATH` / env.
-- **OS:** macOS / Windows / Linux. Build paths with `os.homedir()` + `path.join` (`~/.trae/cli/auth.json` becomes `%USERPROFILE%\.trae\cli\auth.json` on Windows). Resolving `traecli` must cover `.exe` / `.cmd` (`.cmd` needs `shell: true` to spawn) and per-OS install dirs, not just `/usr/local/bin` / `/opt/homebrew/bin`. The `0600` mode check is meaningless on Windows — do not fail on it. Opening the browser, line endings in CLI output, and process termination (`SIGTERM` vs Windows) also differ.
+- **OS:** macOS / Windows / Linux. Build paths with `os.homedir()` + `path.join` (`~/.trae/cli/auth.json` becomes `%USERPROFILE%\.trae\cli\auth.json` on Windows). `findTraecli()` covers `.exe` / `.cmd` and per-OS dirs (`%APPDATA%\npm` on Windows); `startEnterpriseLogin()` spawns `.cmd` / `.bat` via `shell: true` with quoted path and `windowsHide: true`. Keep that working — CI runs on Ubuntu and Windows, so OS-only code paths also need `process.platform` guards and cross-platform tests (fake executables via `TRAECLI_PATH`, never bare `#!/bin/sh` scripts in tests). The `0600` mode check is meaningless on Windows — do not fail on it. Opening the browser, line endings in CLI output (`\r\n` vs `\n`), and process termination (`SIGTERM` vs Windows) also differ. Live interactive `traecli login --enterprise` and real console usage have only been verified on macOS.
 - Local debug commands (`/Applications/Orca.app/...`) are for this machine only; do not bake them into code.
 - If a platform cannot be supported or verified, say so explicitly in the code (`shortcut:` comment) or under "Known ceilings" — never silently assume it works.
 
 ## Coding conventions for agents
 
-- **Smallest correct diff.** No new deps (there is no `package.json`), no abstractions, no drive-by refactors.
+- **Smallest correct diff.** No new runtime deps and no root `package.json` (`scripts/typecheck.mjs` installs pinned `typescript` + `@types/node` only inside git-ignored `.orca/typecheck`), no abstractions, no drive-by refactors.
 - Worker: TypeScript, strict typings from `.orca/types`. Shared types live in `src/protocol.ts`.
 - Panel: components TSX, Orca catalog controls. Layout follows the Trae Usage 1.2.0 webview: title and actions, cycle/reset, quota, model table, footer. Quota and model sections have no outer border or padding. No custom HTML panel.
 - UI strings: English in code, Simplified Chinese for `zh*` via a small dictionary. No i18n framework.
@@ -191,6 +223,7 @@ Every feature must account for platform differences at both the **host** level a
 - Do not restart Orca or approve plugin capabilities on the user's behalf.
 - Do not commit `.orca/`, secrets, tokens, `auth.json`, or raw usage dumps.
 - Do not put CI / AGENTS / non-UX changes into `CHANGELOG.md`, and do not publish before the user confirms the CHANGELOG.
+- Do not tag or create a GitHub Release until CI (Windows + Linux) and local macOS checks pass on that exact commit.
 
 ## Quick change recipes
 

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
@@ -6,6 +6,10 @@ import * as main from './worker'
 
 function writeAuth(home: string, loginMethod: string): void {
   mkdirSync(home, { recursive: true })
+  const bin = join(home, process.platform === 'win32' ? 'traecli.exe' : 'traecli')
+  writeFileSync(bin, '')
+  if (process.platform !== 'win32') chmodSync(bin, 0o755)
+  process.env.TRAECLI_PATH = bin
   writeFileSync(
     join(home, 'auth.json'),
     JSON.stringify({
@@ -21,29 +25,37 @@ function writeAuth(home: string, loginMethod: string): void {
 
 test('asks for enterprise login when CLI is on PAT', async () => {
   const home = mkdtempSync(join(tmpdir(), 'trae-usage-worker-'))
-  const previous = process.env.TRAECLI_HOME
+  const previousHome = process.env.TRAECLI_HOME
+  const previousBin = process.env.TRAECLI_PATH
   process.env.TRAECLI_HOME = home
   writeAuth(home, 'trae_pat')
   const host = mockHost({ settings: { billingResetDay: 25 }, storage: { locale: 'en-US' } })
   try {
     const worker = await mountWorker(main, { host })
-    const snapshot = await worker.request('usage.get')
-    assert.equal(snapshot.status, 'needs-auth')
-    assert.match(String(snapshot.reason), /personal access token/)
-    assert.equal(JSON.stringify(snapshot).includes('token-value'), false)
-    const status = host.callsOf('statusBar.update').at(-1) as { text: string }
-    assert.equal(status.text, 'Trae Usage: Authorize')
-    assert.deepEqual(worker.refusals, [])
-    await worker.deactivate()
+    try {
+      const snapshot = await worker.request('usage.get')
+      assert.equal(snapshot.status, 'needs-auth')
+      assert.match(String(snapshot.reason), /personal access token/)
+      assert.equal(JSON.stringify(snapshot).includes('token-value'), false)
+      const status = host.callsOf('statusBar.update').at(-1) as { text: string }
+      assert.equal(status.text, 'Trae Usage: Authorize')
+      assert.deepEqual(worker.refusals, [])
+    } finally {
+      await worker.deactivate()
+    }
   } finally {
-    if (previous == null) delete process.env.TRAECLI_HOME
-    else process.env.TRAECLI_HOME = previous
+    if (previousHome == null) delete process.env.TRAECLI_HOME
+    else process.env.TRAECLI_HOME = previousHome
+    if (previousBin == null) delete process.env.TRAECLI_PATH
+    else process.env.TRAECLI_PATH = previousBin
+    rmSync(home, { recursive: true, force: true })
   }
 })
 
 test('loads quota and model spend from an enterprise CLI login', async () => {
   const home = mkdtempSync(join(tmpdir(), 'trae-usage-worker-'))
   const previousHome = process.env.TRAECLI_HOME
+  const previousBin = process.env.TRAECLI_PATH
   const originalFetch = globalThis.fetch
   process.env.TRAECLI_HOME = home
   writeAuth(home, 'trae_tob_browser')
@@ -77,23 +89,29 @@ test('loads quota and model spend from an enterprise CLI login', async () => {
   const host = mockHost({ settings: { billingResetDay: 25 }, storage: { locale: 'zh-CN' } })
   try {
     const worker = await mountWorker(main, { host })
-    const snapshot = await worker.request('usage.get')
-    assert.equal(snapshot.status, 'ready')
-    assert.equal(snapshot.quotaLimit, 118)
-    assert.equal(snapshot.money, 11.8)
-    assert.equal(snapshot.enterpriseName, 'Example Co')
-    assert.equal(snapshot.entries[0]?.name, 'GLM')
-    const stored = host.data().storage.snapshot as { money: number }
-    assert.equal(stored.money, 11.8)
-    const status = host.callsOf('statusBar.update').at(-1) as { text: string; tooltip: string }
-    assert.match(status.text, /^Trae 用量：10\.00%（剩余 90\.00%）$/)
-    assert.equal(status.tooltip, 'Example Co · ¥11.800 / ¥118')
-    assert.equal(status.tooltip.includes('GLM'), false)
-    assert.equal(JSON.stringify(host.data()).includes('token-value'), false)
-    await worker.deactivate()
+    try {
+      const snapshot = await worker.request('usage.get')
+      assert.equal(snapshot.status, 'ready')
+      assert.equal(snapshot.quotaLimit, 118)
+      assert.equal(snapshot.money, 11.8)
+      assert.equal(snapshot.enterpriseName, 'Example Co')
+      assert.equal(snapshot.entries[0]?.name, 'GLM')
+      const stored = host.data().storage.snapshot as { money: number }
+      assert.equal(stored.money, 11.8)
+      const status = host.callsOf('statusBar.update').at(-1) as { text: string; tooltip: string }
+      assert.match(status.text, /^Trae 用量：10\.00%（剩余 90\.00%）$/)
+      assert.equal(status.tooltip, 'Example Co · ¥11.800 / ¥118')
+      assert.equal(status.tooltip.includes('GLM'), false)
+      assert.equal(JSON.stringify(host.data()).includes('token-value'), false)
+    } finally {
+      await worker.deactivate()
+    }
   } finally {
     globalThis.fetch = originalFetch
     if (previousHome == null) delete process.env.TRAECLI_HOME
     else process.env.TRAECLI_HOME = previousHome
+    if (previousBin == null) delete process.env.TRAECLI_PATH
+    else process.env.TRAECLI_PATH = previousBin
+    rmSync(home, { recursive: true, force: true })
   }
 })
