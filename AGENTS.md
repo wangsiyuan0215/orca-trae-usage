@@ -57,7 +57,8 @@ Match Trae Usage 1.2.0, not the earlier survey copy about today's spend and sess
 | `src/*.test.ts` / `src/panel.test.tsx` | `orca/testing` tests; mock auth files and `fetch` |
 | `src/panel.check.ts` | `orca plugin check` scenarios |
 | `scripts/typecheck.mjs` | Strict `tsc` check with `@types/node` inside git-ignored `.orca/typecheck` |
-| `.github/workflows/test.yml` | GitHub Actions: validate, types, check, test and typecheck on Ubuntu and Windows |
+| `.github/scripts/coverage.mjs` | 100% coverage gate: merges `NODE_V8_COVERAGE` dirs and lists every unexecuted position |
+| `.github/workflows/test.yml` | GitHub Actions: validate, types, check, test + typecheck on Ubuntu and Windows; uploads coverage; enforces the merged 100% gate |
 | `media/icon.png` | Plugin icon (from the Trae CN extension) |
 | `media/cover.png`, `media/screenshot-*.png` | Marketplace cover and screenshots |
 | `docs/images/` | README hero, panel and status-bar images |
@@ -131,10 +132,14 @@ $O plugin test .
 $O plugin check .
 $O plugin types .          # refreshes .orca/types for this Orca
 node scripts/typecheck.mjs # strict tsc with @types/node
+rm -rf /tmp/trae-cov && NODE_V8_COVERAGE=/tmp/trae-cov $O plugin test . &&
+  node .github/scripts/coverage.mjs /tmp/trae-cov   # 100% coverage gate
 $O plugin dev watch .   # load + stream logs/reloads
 ```
 
-Plain `npx tsc -p .` is wrong here: there is no local `typescript` (npx fetches the placeholder `tsc` package) and `node` types are not in `.orca/types/tsconfig.json`. Use `node scripts/typecheck.mjs`. Tests inject a fake `traecli` through `TRAECLI_PATH` + `TRAECLI_HOME`, so they pass on machines without Trae CLI. `plugin check` mounts the panel with the real worker: with an enterprise CLI login on the machine it renders live/cached usage, and without `traecli` it renders the CLI-missing state.
+Plain `npx tsc -p .` is wrong here: there is no local `typescript` (npx fetches the placeholder `tsc` package) and `node` types are not in `.orca/types/tsconfig.json`. Use `node scripts/typecheck.mjs`. Tests inject a fake `traecli` through `TRAECLI_PATH` + `TRAECLI_HOME` and fake files/browsers where needed, so they pass on machines without Trae CLI. `plugin check` mounts the panel with the real worker: with an enterprise CLI login on the machine it renders live/cached usage, and without `traecli` it renders the CLI-missing state.
+
+**Coverage (required):** `.github/scripts/coverage.mjs` gates `api.ts`, `auth.ts`, `usage.ts`, `i18n.ts`, `locale.ts`, `worker.ts` and `panel.tsx` at **100%** of mapped code positions. Tests must cover every branch with mocks/fakes (platform switches via `process.platform` descriptors, fake CLIs/tools, `Date.now` skew, fake `fetch`, `node:sqlite` profile DBs) rather than skipping OS paths; the CI `coverage` job merges Ubuntu + Windows artifacts and runs the same gate. Add a test for each new branch; never lower the gate.
 
 ## Local sync (Orca dev plugin)
 
@@ -176,13 +181,18 @@ Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Releases are an ann
           ([.jobs[] | .name | select(startswith("test ("))] | sort == ["test (ubuntu-latest)", "test (windows-latest)"]) and
           ([.jobs[] | .conclusion] | all(. == "success"))' | grep -q true
       ```
-   3. macOS locally on the same commit and clean working tree:
+   3. macOS locally on the same commit and clean working tree, with merged 100% coverage (local + CI artifacts):
 
       ```bash
       O=/Applications/Orca.app/Contents/Resources/bin/orca
+      RUN_ID="$(gh run list --workflow test.yml --event push --branch main --commit "$SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+      rm -rf /tmp/trae-release
       test -z "$(git status --porcelain)" && test "$(git rev-parse HEAD)" = "$SHA" &&
-        "$O" plugin validate . && "$O" plugin check . && "$O" plugin test . &&
-        "$O" plugin types . && node scripts/typecheck.mjs
+        "$O" plugin validate . && "$O" plugin check . &&
+        "$O" plugin types . && node scripts/typecheck.mjs &&
+        NODE_V8_COVERAGE=/tmp/trae-release/macos "$O" plugin test . &&
+        gh run download "$RUN_ID" --pattern 'coverage-*' --dir /tmp/trae-release &&
+        node .github/scripts/coverage.mjs /tmp/trae-release
       ```
 
    If any of the three fails or is still running, do not tag or create the GitHub Release.
@@ -216,7 +226,7 @@ Every feature must account for platform differences at both the **host** level a
 - Worker: TypeScript, strict typings from `.orca/types`. Shared types live in `src/protocol.ts`.
 - Panel: components TSX, Orca catalog controls. Layout follows the Trae Usage 1.2.0 webview: title and actions, cycle/reset, quota, model table, footer. Quota and model sections have no outer border or padding. No custom HTML panel.
 - UI strings: English in code, Simplified Chinese for `zh*` via a small dictionary. No i18n framework.
-- Leave one runnable check for non-trivial logic in the matching `*.test.ts`. Mock `auth.json` and `fetch`; never hit the live console from tests.
+- Leave one runnable check for non-trivial logic in the matching `*.test.ts`. Mock `auth.json` and `fetch`; never hit the live console from tests. Every key file (`api.ts`, `auth.ts`, `usage.ts`, `i18n.ts`, `locale.ts`, `worker.ts`, `panel.tsx`) must stay at 100% coverage under `.github/scripts/coverage.mjs`; use cross-platform mocks (fake CLI/tools, platform descriptors, temp homes) instead of OS-skipped code paths.
 - Field names come from observed responses, not guessed.
 
 ## Boundaries — do not

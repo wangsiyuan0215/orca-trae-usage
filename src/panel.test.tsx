@@ -106,3 +106,108 @@ test('renders Simplified Chinese when Orca locale is zh', async () => {
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
+
+test('submits a pasted code and ignores an empty submit', async () => {
+  let submitted: string | null = null
+  const waiting: UsageSnapshot = {
+    ...ready,
+    status: 'waiting-auth',
+    reason: 'Finish enterprise login in the browser.',
+    quotaLimit: null,
+    money: null,
+    entries: [],
+    needsCode: true
+  }
+  const host = mockHost({
+    requests: {
+      'usage.get': () => waiting,
+      'usage.submitCode': ({ code }) => {
+        submitted = code
+        return { ...waiting, needsCode: true }
+      }
+    }
+  })
+  const view = await mount(panel, { host, locale: 'en-US' })
+  await view.press({ text: 'Submit' })
+  assert.equal(submitted, null)
+  await view.type({ label: 'Paste the code from the browser' }, '  paste-code  ')
+  await view.press({ text: 'Submit' })
+  assert.equal(submitted, 'paste-code')
+  assert.equal(view.valueOf({ label: 'Paste the code from the browser' }), '')
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('opens the enterprise account page from the panel', async () => {
+  const host = mockHost({
+    requests: {
+      'usage.get': () => ready
+    }
+  })
+  const view = await mount(panel, { host, locale: 'en-US' })
+  await view.press({ text: 'Manage Account' })
+  assert.deepEqual(host.callsOf('shell.openExternal'), [
+    { url: 'https://console.enterprise.trae.cn/personal/account' }
+  ])
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
+test('shows stale and error states with quota fallbacks', async () => {
+  const staleHost = mockHost({
+    requests: {
+      'usage.get': () => ({
+        ...ready,
+        status: 'stale',
+        error: 'Model usage request returned HTTP 500.'
+      })
+    }
+  })
+  const staleView = await mount(panel, { host: staleHost, locale: 'en-US' })
+  assert.match(JSON.stringify(staleView.tree()), /Model usage request returned HTTP 500/)
+  assert.ok(staleView.find({ text: 'Showing the last successful data because refresh failed.' }))
+  assert.deepEqual(staleView.errors, [])
+  await staleView.unmount()
+
+  const errorHost = mockHost({
+    requests: {
+      'usage.get': () => ({
+        ...ready,
+        status: 'error',
+        reason: 'Usage refresh failed.',
+        enterpriseName: null,
+        cycle: null,
+        quotaLimit: null,
+        money: null,
+        entries: [],
+        updatedAt: null,
+        error: 'Usage refresh failed.'
+      })
+    }
+  })
+  const errorView = await mount(panel, { host: errorHost, locale: 'en-US' })
+  assert.match(JSON.stringify(errorView.tree()), /Usage is unavailable/)
+  assert.ok(errorView.find({ text: 'Loading current billing cycle usage…' }))
+  assert.match(JSON.stringify(errorView.tree()), /Not updated yet/)
+  assert.deepEqual(errorView.errors, [])
+  await errorView.unmount()
+
+  const zeroHost = mockHost({
+    requests: {
+      'usage.get': () => ({
+        ...ready,
+        enterpriseName: null,
+        quotaLimit: 0,
+        money: 0,
+        entries: []
+      })
+    }
+  })
+  const zeroView = await mount(panel, { host: zeroHost, locale: 'en-US' })
+  assert.ok(zeroView.find({ text: '¥0.000' }))
+  assert.ok(zeroView.find({ text: '/ ¥0' }))
+  assert.ok(zeroView.find({ text: '0.00%' }))
+  assert.deepEqual(zeroView.errors, [])
+  await zeroView.unmount()
+})

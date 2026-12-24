@@ -28,8 +28,7 @@ const snapshot = atom<UsageSnapshot | null>(null)
 const code = atom('')
 const busy = atom(false)
 
-const t = (key: string, value?: string | number): string =>
-  value == null ? translateKey(env.locale, key) : translateKey(env.locale, key, value)
+const t = (key: string): string => translateKey(env.locale, key)
 
 const money = (value: number | null) => `¥${Number(value || 0).toFixed(3)}`
 const quota = (value: number | null) =>

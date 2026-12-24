@@ -57,8 +57,7 @@ function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`
 }
 
-function authStatus(auth: AuthState): { status: UsageStatus; reason: string } | null {
-  if (auth.kind === 'ready') return null
+function authStatus(auth: Exclude<AuthState, { kind: 'ready' }>): { status: UsageStatus; reason: string } {
   if (auth.kind === 'missing-cli') return { status: 'missing-cli', reason: 'Trae CLI is not installed.' }
   if (auth.kind === 'encrypted') {
     return { status: 'encrypted', reason: 'This Trae CLI login is stored encrypted and cannot be read.' }
@@ -71,6 +70,10 @@ function authStatus(auth: AuthState): { status: UsageStatus; reason: string } | 
     return { status: 'needs-auth', reason: 'Trae CLI is not signed in with enterprise browser login.' }
   }
   return { status: 'needs-auth', reason: 'Trae CLI is not signed in.' }
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback
 }
 
 function snapshotFromStore(value: JsonValue | null): StoredSnapshot | null {
@@ -202,7 +205,7 @@ async function runRefresh(orca: OrcaWorkerApi, manual: boolean): Promise<UsageSn
 
   const auth = readAuth()
   if (auth.kind !== 'ready') {
-    const blocked = authStatus(auth) || { status: 'needs-auth' as const, reason: 'Trae CLI is not signed in.' }
+    const blocked = authStatus(auth)
     const stored = snapshotFromStore(await orca.storage.get(SNAPSHOT))
     state = {
       ...emptyState(blocked.status, blocked.reason),
@@ -241,8 +244,8 @@ async function runRefresh(orca: OrcaWorkerApi, manual: boolean): Promise<UsageSn
     const needsAuth = error instanceof UsageError && error.needsAuth
     const retryable = error instanceof UsageError && error.retryable
     if (retryable) consecutiveFailures += 1
-    const message = error instanceof Error ? error.message : 'Usage refresh failed.'
-    orca.log(`usage refresh failed userId=${auth.kind === 'ready' ? auth.userId : 'none'}`)
+    const message = errorMessage(error, 'Usage refresh failed.')
+    orca.log(`usage refresh failed userId=${auth.userId}`)
     if (needsAuth) {
       resetEnterpriseCache()
       state = { ...state, status: 'needs-auth', reason: message, error: message, refreshing: false }
@@ -290,8 +293,8 @@ async function finishAuthorize(orca: OrcaWorkerApi): Promise<void> {
       const blocked = authStatus(auth)
       state = {
         ...state,
-        status: blocked?.status || 'needs-auth',
-        reason: blocked?.reason || 'Enterprise login did not finish.',
+        status: blocked.status,
+        reason: blocked.reason,
         needsCode: false
       }
       publish(orca)
@@ -300,7 +303,7 @@ async function finishAuthorize(orca: OrcaWorkerApi): Promise<void> {
     resetEnterpriseCache()
     await refresh(orca, { manual: true })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Enterprise login failed.'
+    const message = errorMessage(error, 'Enterprise login failed.')
     state = { ...state, status: 'needs-auth', reason: message, error: message, needsCode: false }
     publish(orca)
   } finally {
@@ -335,7 +338,7 @@ async function authorize(orca: OrcaWorkerApi): Promise<UsageSnapshot> {
     })
   } catch (error) {
     authorizePromise = null
-    const message = error instanceof Error ? error.message : 'Enterprise login failed.'
+    const message = errorMessage(error, 'Enterprise login failed.')
     state = { ...state, status: 'needs-auth', reason: message, error: message, needsCode: false }
     publish(orca)
   }
@@ -393,4 +396,7 @@ export async function deactivate(): Promise<void> {
   stopLogin()
   refreshPromise = null
   authorizePromise = null
+  consecutiveFailures = 0
+  notifiedAuth = false
+  state = emptyState('loading')
 }

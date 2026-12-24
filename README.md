@@ -68,12 +68,14 @@ orca plugin test .
 orca plugin check .
 orca plugin types .
 node scripts/typecheck.mjs
+rm -rf /tmp/trae-cov && NODE_V8_COVERAGE=/tmp/trae-cov orca plugin test . &&
+  node .github/scripts/coverage.mjs /tmp/trae-cov
 orca plugin dev watch .
 ```
 
-The worker is `src/worker.ts`. The panel is components TSX in `src/panel.tsx`. `src/protocol.ts` types both sides. There is no build step. `node scripts/typecheck.mjs` runs strict TypeScript checking with `@types/node` inside git-ignored `.orca/typecheck`.
+The worker is `src/worker.ts`. The panel is components TSX in `src/panel.tsx`. `src/protocol.ts` types both sides. There is no build step. `node scripts/typecheck.mjs` runs strict TypeScript checking with `@types/node` inside git-ignored `.orca/typecheck`. `.github/scripts/coverage.mjs` enforces 100% coverage on `api.ts`, `auth.ts`, `usage.ts`, `i18n.ts`, `locale.ts`, `worker.ts` and `panel.tsx`.
 
-GitHub Actions (`test.yml`) runs `validate`, `check`, `test` and typecheck on Ubuntu and Windows on every push. Every release is tagged only after that CI passes for the release commit and `validate`, `check`, `test` and typecheck also pass locally on macOS.
+GitHub Actions (`test.yml`) runs `validate`, `check`, `test` and typecheck on Ubuntu and Windows on every push, then enforces the merged 100% coverage gate across both. Every release is tagged only after that CI passes for the release commit and `validate`, `check`, `test`, typecheck and the merged coverage gate also pass locally on macOS.
 
 ## License
 

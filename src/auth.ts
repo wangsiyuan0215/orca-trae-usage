@@ -102,10 +102,16 @@ function extractUrl(text: string): string | null {
   return match ? match[0] : null
 }
 
+export function browserCommand(url: string, platform = process.platform): { command: string; args: string[] } {
+  if (platform === 'win32') return { command: 'cmd', args: ['/c', 'start', '', url] }
+  return { command: platform === 'darwin' ? 'open' : 'xdg-open', args: [url] }
+}
+
 function openBrowser(url: string): void {
-  const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open'
-  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url]
-  spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true }).unref()
+  const { command, args } = browserCommand(url)
+  const child = spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true })
+  child.on('error', () => {})
+  child.unref()
 }
 
 export function loginRunning(): boolean {
