@@ -141,6 +141,10 @@ Plain `npx tsc -p .` is wrong here: there is no local `typescript` (npx fetches 
 
 **Coverage (required):** `.github/scripts/coverage.mjs` gates `api.ts`, `auth.ts`, `usage.ts`, `i18n.ts`, `locale.ts`, `worker.ts` and `panel.tsx` at **100%** of mapped code positions. Tests must cover every branch with mocks/fakes (platform switches via `process.platform` descriptors, fake CLIs/tools, `Date.now` skew, fake `fetch`, `node:sqlite` profile DBs) rather than skipping OS paths; the CI `coverage` job merges Ubuntu + Windows artifacts and runs the same gate. Add a test for each new branch; never lower the gate.
 
+## Pre-push gate (local macOS)
+
+`.githooks/pre-push` is installed on this machine (`git config core.hooksPath .githooks` plus a `.git/hooks/pre-push` symlink so TRAE sessions chain it). Every `git push` runs `orca plugin validate .`, `orca plugin test .` and `.github/scripts/coverage.mjs` (100% coverage); a failure blocks the push. The working tree must be clean. Never use `git push --no-verify`. Fresh clone: `git config core.hooksPath .githooks`. Override the Orca binary with `ORCA_BIN` if it is not at `/Applications/Orca.app`.
+
 ## Local sync (Orca dev plugin)
 
 After any change that affects the running plugin (panel, worker, manifest), reload end-to-end. Do not wait for the user to say 同步:
@@ -154,7 +158,16 @@ Docs-only edits (`AGENTS.md`, comments) do not require a reload. Logs: `$O plugi
 
 ## Publish
 
-Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Releases are an annotated tag `vX.Y.Z` plus a GitHub Release whose notes are that version's CHANGELOG section (see `v1.0.0`). Listing description, cover and screenshots follow `orca-multi-repo-git`. Do not add catalog listing unless the user asks. Do not commit screenshots that show tokens or `auth.json`.
+Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`, topic `orca-plugin`. Releases are an annotated tag `vX.Y.Z` plus a GitHub Release whose notes are that version's CHANGELOG section (see `v1.0.0`). Listing description, cover and screenshots follow `orca-multi-repo-git`. Do not commit screenshots that show tokens or `auth.json`.
+
+**Release flow (required before every publish — pushing to GitHub alone is not a release; when the user says 发版, run this flow end-to-end):**
+
+1. **Release commit:** bump `orca-plugin.json` `version` and add the user-facing CHANGELOG section `## X.Y.Z — <date>` in the same commit on `main`, then push (`git push origin main`). The push triggers `.github/workflows/test.yml` on Ubuntu + Windows; wait for that exact commit's run to finish with `success`.
+2. **Local macOS gate:** run the local tests + merged 100% coverage gate on the same commit and clean working tree (see the platform gates below). Do not tag or publish while any platform is pending or failed.
+3. **Confirm with the user:** show the proposed CHANGELOG section and wait for explicit approval; local `dev reload` / `dev load` is not a publish.
+4. **Automated publish:** after approval, run `.github/workflows/publish.yml` with `workflow_dispatch` and input `version=X.Y.Z` (e.g. `gh workflow run publish.yml -f version=X.Y.Z`). It verifies the run is from `main`, `orca-plugin.json` `version` = input = the `CHANGELOG.md` section `## X.Y.Z — <date>` (extracted as GitHub Release notes; missing section/user-facing groups fail), the `vX.Y.Z` tag does not exist, a successful `test.yml` run exists for the exact `HEAD` SHA, and the `orca-plugin` topic is set; then it creates and pushes the annotated tag `vX.Y.Z` and creates the GitHub Release.
+5. **Orca publish:** the Orca community catalog (`stablyai/orca-community-plugins`) is generated from the `orca-plugin` topic + pushed tag and picks up the new tag by itself — never open a PR there. (`docs/reference/plugin-authoring.md#5-publish-to-a-catalog` with `orca plugin release-entry .` is only for pinned own/custom catalogs.)
+6. **Done only when:** CI tests passed, `publish.yml` succeeded (tag + GitHub Release), and the community catalog lists the new tag. Do not stop at `git push origin main`.
 
 **Release constraint (required before every publish):**
 
@@ -197,7 +210,7 @@ Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`. Releases are an ann
 
    If any of the three fails or is still running, do not tag or create the GitHub Release.
 7. **Before any real publish, the user must confirm the CHANGELOG content.** Show the proposed section and wait for explicit approval. Local `dev reload` is not a publish.
-8. Only after 6 and 7 pass, create and push the tag and GitHub Release for `vX.Y.Z` (replacing `X.Y.Z` with the new version):
+8. Only after 6 and 7 pass, run `.github/workflows/publish.yml` (`gh workflow run publish.yml -f version=X.Y.Z`) to create the tag and GitHub Release. If the workflow cannot run, the manual fallback is (replacing `X.Y.Z` with the new version):
 
    ```bash
    git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z
