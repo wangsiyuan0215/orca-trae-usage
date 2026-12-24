@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.1 — 2026-12-24
+
+### Bug Fixes
+
+- Background refreshes no longer dismiss the waiting state or code input during enterprise browser login.
+- Re-authorizing waits for a fresh CLI login instead of accepting the existing `auth.json` token.
+- On Windows, stopping enterprise login now ends the CLI process tree so it no longer holds the callback port.
+- When Trae CLI is missing, the plugin no longer sends an enterprise login notification.
+- The panel shows the loading placeholder only while usage is loading, not when data is unavailable.
+- Refresh and authorize keep working when the status bar cannot be updated.
+
 ## 1.1.0 — 2026-12-24
 
 ### Features
