@@ -14,15 +14,15 @@ function usable(value: string | null | undefined): string | null {
 }
 
 function systemLocale(): string {
+  let apple: string | null = null
   if (process.platform === 'darwin') {
     try {
-      const apple = usable(execFileSync('defaults', ['read', '-g', 'AppleLocale'], { encoding: 'utf8' }))
-      if (apple) return apple
+      apple = usable(execFileSync('defaults', ['read', '-g', 'AppleLocale'], { encoding: 'utf8' }))
     } catch {
       // Fall through to language environment variables.
     }
   }
-  return usable(process.env.LC_ALL) || usable(process.env.LC_MESSAGES) || usable(process.env.LANG) || 'en'
+  return apple || usable(process.env.LC_ALL) || usable(process.env.LC_MESSAGES) || usable(process.env.LANG) || 'en'
 }
 
 function profileDbPath(): string | null {

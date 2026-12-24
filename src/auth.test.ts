@@ -493,6 +493,26 @@ test('starts enterprise login, ignores normal links and logs exit', async () => 
   }
 })
 
+test('opens the printed link and stops login through POSIX branches on Windows', async () => {
+  if (realPlatform.value !== 'win32') return
+  const url = 'https://login.example.com/auth'
+  const chunks = [{ after: 300, text: `Could not open a browser. ${url}\n`, stderr: true }]
+  await withFakeLogin({ chunks, stayMs: 2000 }, async () => {
+    const logs: string[] = []
+    await startEnterpriseLogin((message) => logs.push(message))
+    setPlatform('darwin')
+    try {
+      await sleep(700)
+      assert.equal(loginRunning(), true)
+      stopLogin()
+      await sleep(100)
+      assert.equal(loginRunning(), false)
+    } finally {
+      setPlatform(realPlatform.value)
+    }
+  })
+})
+
 test('opens the printed link once when the CLI could not open a browser', async () => {
   if (realPlatform.value === 'win32') return
   const tools = tempDir('trae-usage-tools-')
