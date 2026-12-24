@@ -12,12 +12,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  ORCA_VERSION: 1.4.321
+
 jobs:
   test:
+    name: Tests (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        # macOS is tested locally before each release (AGENTS.md, Publish).
+        # macOS is tested locally by the pre-push hook (AGENTS.md, Publish).
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -25,7 +29,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-      # `orca plugin test` runs on the node on PATH; src/locale.ts needs node:sqlite (22.13+).
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -33,7 +36,7 @@ jobs:
       - name: Install Orca (Linux)
         if: runner.os == 'Linux'
         run: |
-          gh release download -R stablyai/orca --pattern 'orca-ide_*_amd64.deb' -D "$RUNNER_TEMP"
+          gh release download "v$ORCA_VERSION" -R stablyai/orca --pattern 'orca-ide_*_amd64.deb' -D "$RUNNER_TEMP"
           sudo apt-get update
           sudo apt-get install -y "$RUNNER_TEMP"/orca-ide_*_amd64.deb
           echo "ORCA=$(command -v orca-ide || dpkg -L orca-ide | grep -m1 '/bin/orca-ide$')" >> "$GITHUB_ENV"
@@ -42,13 +45,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          gh release download -R stablyai/orca --pattern 'orca-windows-setup.exe' -D $env:RUNNER_TEMP
+          gh release download "v$env:ORCA_VERSION" -R stablyai/orca --pattern 'orca-windows-setup.exe' -D $env:RUNNER_TEMP
           Start-Process -Wait -FilePath "$env:RUNNER_TEMP\orca-windows-setup.exe" -ArgumentList '/S'
           $cli = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", $env:ProgramFiles -Recurse -Filter orca.cmd -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $cli) { throw 'orca.cmd not found after install' }
           "ORCA=$($cli.FullName)" >> $env:GITHUB_ENV
 
-      - name: Validate, check, test and typecheck
+      - name: Validate
         shell: pwsh
         run: |
           & $env:ORCA --version
@@ -59,30 +62,18 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $env:ORCA plugin check .
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $env:NODE_V8_COVERAGE = "$env:RUNNER_TEMP/v8-coverage"
-          & $env:ORCA plugin test .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/typecheck.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: coverage-${{ runner.os }}
-          path: ${{ runner.temp }}/v8-coverage
-          retention-days: 30
+      - name: Test with coverage
+        shell: pwsh
+        run: |
+          $env:NODE_V8_COVERAGE = "$env:RUNNER_TEMP/v8-coverage"
+          & $env:ORCA plugin test .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-  coverage:
-    needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: coverage-*
-          path: coverage
-      - name: Enforce 100% coverage across Linux and Windows
-        run: node .github/scripts/coverage.mjs coverage
+      - name: Enforce 100% coverage
+        shell: pwsh
+        run: |
+          node .github/scripts/coverage.mjs "$env:RUNNER_TEMP/v8-coverage"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

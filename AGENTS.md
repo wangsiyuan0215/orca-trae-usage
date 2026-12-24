@@ -58,7 +58,7 @@ Match Trae Usage 1.2.0, not the earlier survey copy about today's spend and sess
 | `src/panel.check.ts` | `orca plugin check` scenarios |
 | `scripts/typecheck.mjs` | Strict `tsc` check with `@types/node` inside git-ignored `.orca/typecheck` |
 | `.github/scripts/coverage.mjs` | 100% coverage gate: merges `NODE_V8_COVERAGE` dirs and lists every unexecuted position |
-| `.github/workflows/test.yml` | GitHub Actions: validate, types, check, test + typecheck on Ubuntu and Windows; uploads coverage; enforces the merged 100% gate |
+| `.github/workflows/test.yml` | GitHub Actions: validate, types, check, test + typecheck, then the 100% coverage gate on Ubuntu and Windows; each OS job enforces the gate itself |
 | `media/icon.png` | Plugin icon (from the Trae CN extension) |
 | `media/cover.png`, `media/screenshot-*.png` | Marketplace cover and screenshots |
 | `docs/images/` | README hero, panel and status-bar images |
@@ -139,7 +139,7 @@ $O plugin dev watch .   # load + stream logs/reloads
 
 Plain `npx tsc -p .` is wrong here: there is no local `typescript` (npx fetches the placeholder `tsc` package) and `node` types are not in `.orca/types/tsconfig.json`. Use `node scripts/typecheck.mjs`. Tests inject a fake `traecli` through `TRAECLI_PATH` + `TRAECLI_HOME` and fake files/browsers where needed, so they pass on machines without Trae CLI. `plugin check` mounts the panel with the real worker: with an enterprise CLI login on the machine it renders live/cached usage, and without `traecli` it renders the CLI-missing state.
 
-**Coverage (required):** `.github/scripts/coverage.mjs` gates `api.ts`, `auth.ts`, `usage.ts`, `i18n.ts`, `locale.ts`, `worker.ts` and `panel.tsx` at **100%** of mapped code positions. Tests must cover every branch with mocks/fakes (platform switches via `process.platform` descriptors, fake CLIs/tools, `Date.now` skew, fake `fetch`, `node:sqlite` profile DBs) rather than skipping OS paths; the CI `coverage` job merges Ubuntu + Windows artifacts and runs the same gate. Add a test for each new branch; never lower the gate.
+**Coverage (required):** `.github/scripts/coverage.mjs` gates `api.ts`, `auth.ts`, `usage.ts`, `i18n.ts`, `locale.ts`, `worker.ts` and `panel.tsx` at **100%** of mapped code positions. Tests must cover every branch with mocks/fakes (platform switches via `process.platform` descriptors, fake CLIs/tools, `Date.now` skew, fake `fetch`, `node:sqlite` profile DBs) rather than skipping OS paths; each CI matrix job (Ubuntu and Windows) runs the same gate on its own coverage, and the local macOS pre-push hook runs it locally. Add a test for each new branch; never lower the gate.
 
 ## Pre-push gate (local macOS)
 
@@ -163,7 +163,7 @@ Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`, topic `orca-plugin`
 **Release flow (required before every publish — pushing to GitHub alone is not a release; when the user says 发版, run this flow end-to-end):**
 
 1. **Release commit:** bump `orca-plugin.json` `version` and add the user-facing CHANGELOG section `## X.Y.Z — <date>` in the same commit on `main`, then push (`git push origin main`). The push triggers `.github/workflows/test.yml` on Ubuntu + Windows; wait for that exact commit's run to finish with `success`.
-2. **Local macOS gate:** run the local tests + merged 100% coverage gate on the same commit and clean working tree (see the platform gates below). Do not tag or publish while any platform is pending or failed.
+2. **Local macOS gate:** run the local tests + 100% coverage gate on the same commit and clean working tree (see the platform gates below). Do not tag or publish while any platform is pending or failed.
 3. **Confirm with the user:** show the proposed CHANGELOG section and wait for explicit approval; local `dev reload` / `dev load` is not a publish.
 4. **Automated publish:** after approval, run `.github/workflows/publish.yml` with `workflow_dispatch` and input `version=X.Y.Z` (e.g. `gh workflow run publish.yml -f version=X.Y.Z`). It verifies the run is from `main`, `orca-plugin.json` `version` = input = the `CHANGELOG.md` section `## X.Y.Z — <date>` (extracted as GitHub Release notes; missing section/user-facing groups fail), the `vX.Y.Z` tag does not exist, a successful `test.yml` run exists for the exact `HEAD` SHA, and the `orca-plugin` topic is set; then it creates and pushes the annotated tag `vX.Y.Z` and creates the GitHub Release.
 5. **Orca publish:** the Orca community catalog (`stablyai/orca-community-plugins`) is generated from the `orca-plugin` topic + pushed tag and picks up the new tag by itself — never open a PR there. (`docs/reference/plugin-authoring.md#5-publish-to-a-catalog` with `orca plugin release-entry .` is only for pinned own/custom catalogs.)
@@ -191,21 +191,19 @@ Public repo `wangsiyuan0215/orca-trae-usage`, branch `main`, topic `orca-plugin`
       test -n "$RUN_ID" && gh run watch "$RUN_ID" --exit-status &&
         SHA="$SHA" gh run view "$RUN_ID" --json headSha,conclusion,jobs --jq '
           (.headSha == env.SHA) and (.conclusion == "success") and
-          ([.jobs[] | .name | select(startswith("test ("))] | sort == ["test (ubuntu-latest)", "test (windows-latest)"]) and
+          ([.jobs[] | .name | select(startswith("Tests ("))] | sort == ["Tests (ubuntu-latest)", "Tests (windows-latest)"]) and
           ([.jobs[] | .conclusion] | all(. == "success"))' | grep -q true
       ```
-   3. macOS locally on the same commit and clean working tree, with merged 100% coverage (local + CI artifacts):
+   3. macOS locally on the same commit and clean working tree, with the 100% coverage gate:
 
       ```bash
       O=/Applications/Orca.app/Contents/Resources/bin/orca
-      RUN_ID="$(gh run list --workflow test.yml --event push --branch main --commit "$SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
       rm -rf /tmp/trae-release
       test -z "$(git status --porcelain)" && test "$(git rev-parse HEAD)" = "$SHA" &&
         "$O" plugin validate . && "$O" plugin check . &&
         "$O" plugin types . && node scripts/typecheck.mjs &&
         NODE_V8_COVERAGE=/tmp/trae-release/macos "$O" plugin test . &&
-        gh run download "$RUN_ID" --pattern 'coverage-*' --dir /tmp/trae-release &&
-        node .github/scripts/coverage.mjs /tmp/trae-release
+        node .github/scripts/coverage.mjs /tmp/trae-release/macos
       ```
 
    If any of the three fails or is still running, do not tag or create the GitHub Release.
