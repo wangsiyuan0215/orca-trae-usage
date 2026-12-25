@@ -50,5 +50,6 @@ function run(args, cwd) {
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
 
-run([npmCli, 'install', '--no-audit', '--no-fund', '--ignore-scripts'], dir)
+// Bin symlinks make `orca plugin inspect` reject the plugin folder.
+run([npmCli, 'install', '--no-audit', '--no-fund', '--ignore-scripts', '--no-bin-links'], dir)
 run([join(dir, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(dir, 'tsconfig.json')], root)
