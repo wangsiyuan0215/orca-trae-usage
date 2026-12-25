@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2 — 2026-12-25
+
+### Improvements
+
+- Keeps the plugin folder free of development-only symlinks so Orca's plugin inspector and community directory checks accept it.
+
 ## 1.1.1 — 2026-12-24
 
 ### Bug Fixes
