@@ -508,14 +508,14 @@ test('starts enterprise login, ignores normal links and logs exit', async () => 
 })
 
 test('ignores a printed link that is not a valid URL', async () => {
-  if (realPlatform.value === 'win32') return
   const tools = tempDir('trae-usage-bad-url-')
   const outFile = join(tools, 'opened.jsonl')
   try {
     for (const name of ['open', 'xdg-open']) toolBin(tools, name, outFile)
     const chunks = [{ after: 100, text: 'Could not open a browser. https://[bad\n', stderr: true }]
+    const env = realPlatform.value === 'win32' ? {} : { PATH: tools }
     await withFakeLogin({ chunks, stayMs: 600, exitCode: 0 }, async () => {
-      await withEnv({ PATH: tools }, async () => {
+      await withEnv(env, async () => {
         const logs: string[] = []
         await startEnterpriseLogin((message) => logs.push(message))
         await waitFor(() => logs.some((line) => line.includes('exited code=0')), 3000)
