@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.3 — 2026-12-28
+
+### Improvements
+
+- Clarified in the manifest and README that this is an unofficial community plugin, and replaced the Trae brand mark in the icon, cover and panel tab icon with original artwork.
+- Documented the read-only Orca `profile-state.db` access used for locale detection.
+
+### Bug Fixes
+
+- Windows: the browser sign-in fallback now validates the login URL and opens it with `rundll32` instead of `cmd /c start`.
+
 ## 1.1.2 — 2026-12-25
 
 ### Improvements

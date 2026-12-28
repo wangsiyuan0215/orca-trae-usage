@@ -1,16 +1,16 @@
 {
   "manifestVersion": 2,
   "id": "trae-usage",
-  "name": "Trae Usage",
-  "version": "1.1.2",
-  "description": "Trae CN enterprise seat quota and billing-cycle model spend in the Orca status bar and sidebar. Trae CN does not need to stay open.",
+  "name": "Trae Usage (Unofficial)",
+  "version": "1.1.3",
+  "description": "Unofficial community plugin. Trae CN enterprise seat quota and billing-cycle model spend in the Orca status bar and sidebar. Trae CN does not need to stay open.",
   "author": { "name": "wangsiyuan0215" },
   "repository": "https://github.com/wangsiyuan0215/orca-trae-usage",
   "license": "MIT",
   "icon": "media/icon.png",
   "cover": {
     "path": "media/cover.png",
-    "alt": "Trae Usage Enterprise hero: logo, Enterprise title, sidebar panel and status bar quota."
+    "alt": "Trae Usage Enterprise hero: icon, Enterprise title, sidebar panel and status bar quota."
   },
   "screenshots": [
     {
@@ -44,7 +44,7 @@
         "id": "trae-usage",
         "title": "Trae Usage",
         "icon": {
-          "path": "M22 7.715L22 4.858L2 4.858L2 16.287L4.856 16.287L4.856 19.142L22 19.142L22 7.713ZM19.142 16.287L4.856 16.287L4.856 7.717L19.142 7.717L19.142 16.288ZM9.977 9.937L7.96 11.957L9.977 13.979L11.997 11.955L9.977 9.937ZM15.693 9.935L13.673 11.955L15.693 13.979L17.714 11.955L15.691 9.935Z",
+          "path": "M4.93 19.07A10 10 0 1 1 19.07 19.07L16.6 16.6A6.5 6.5 0 1 0 7.4 16.6ZM13.3 7.9L9.9 13.1H11.9L10.8 16.5L14.4 10.9H12.4Z",
           "viewBox": "0 0 24 24",
           "mode": "fill"
         },

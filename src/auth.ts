@@ -108,13 +108,25 @@ function extractUrl(text: string): string | null {
 }
 
 export function browserCommand(url: string, platform = process.platform): { command: string; args: string[] } {
-  if (platform === 'win32') return { command: 'cmd', args: ['/c', 'start', '', url] }
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new Error('Enterprise login returned an invalid URL.')
+  }
+  if (parsed.protocol !== 'https:') throw new Error('Enterprise login returned a non-HTTPS URL.')
+  if (platform === 'win32') return { command: 'rundll32', args: ['url.dll,FileProtocolHandler', url] }
   return { command: platform === 'darwin' ? 'open' : 'xdg-open', args: [url] }
 }
 
 function openBrowser(url: string): void {
-  const { command, args } = browserCommand(url)
-  const child = spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true })
+  let spec: { command: string; args: string[] }
+  try {
+    spec = browserCommand(url)
+  } catch {
+    return
+  }
+  const child = spawn(spec.command, spec.args, { stdio: 'ignore', detached: true, windowsHide: true })
   child.on('error', () => {})
   child.unref()
 }

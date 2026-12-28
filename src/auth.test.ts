@@ -291,15 +291,20 @@ test('picks the browser command per platform', () => {
     args: ['https://example.com/a']
   })
   assert.deepEqual(browserCommand('https://example.com/a', 'win32'), {
-    command: 'cmd',
-    args: ['/c', 'start', '', 'https://example.com/a']
+    command: 'rundll32',
+    args: ['url.dll,FileProtocolHandler', 'https://example.com/a']
   })
   assert.deepEqual(browserCommand('https://example.com/a', 'linux'), {
     command: 'xdg-open',
     args: ['https://example.com/a']
   })
   const current = browserCommand('https://example.com/a')
-  assert.equal(current.command, process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open')
+  assert.equal(
+    current.command,
+    process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'rundll32' : 'xdg-open'
+  )
+  assert.throws(() => browserCommand('not a url', 'win32'), /invalid URL/)
+  assert.throws(() => browserCommand('http://example.com/a', 'darwin'), /non-HTTPS URL/)
 })
 
 test('reports encrypted storage when auth.json is missing', async () => {
@@ -456,7 +461,7 @@ test('refuses to start login without a CLI and reports login state', async () =>
 
 test('starts enterprise login, ignores normal links and logs exit', async () => {
   if (realPlatform.value === 'win32') {
-    // Windows spawns cmd.exe for browsers; browserCommand covers every OS above.
+    // Windows opens browsers via rundll32; browserCommand covers every OS above.
     return
   }
   const tools = tempDir('trae-usage-tools-')
@@ -487,6 +492,34 @@ test('starts enterprise login, ignores normal links and logs exit', async () => 
         await waitFor(() => logs.some((line) => line.includes('exited code=0')), 3000)
         assert.ok(logs.includes('enterprise login started'))
         assert.ok(logs.some((line) => line.startsWith('enterprise login exited')))
+        let opened = ''
+        try {
+          opened = readFileSync(outFile, 'utf8')
+        } catch {
+          opened = ''
+        }
+        assert.equal(opened, '')
+      })
+    })
+  } finally {
+    stopLogin()
+    rmSync(tools, { recursive: true, force: true })
+  }
+})
+
+test('ignores a printed link that is not a valid URL', async () => {
+  if (realPlatform.value === 'win32') return
+  const tools = tempDir('trae-usage-bad-url-')
+  const outFile = join(tools, 'opened.jsonl')
+  try {
+    for (const name of ['open', 'xdg-open']) toolBin(tools, name, outFile)
+    const chunks = [{ after: 100, text: 'Could not open a browser. https://[bad\n', stderr: true }]
+    await withFakeLogin({ chunks, stayMs: 600, exitCode: 0 }, async () => {
+      await withEnv({ PATH: tools }, async () => {
+        const logs: string[] = []
+        await startEnterpriseLogin((message) => logs.push(message))
+        await waitFor(() => logs.some((line) => line.includes('exited code=0')), 3000)
+        await sleep(200)
         let opened = ''
         try {
           opened = readFileSync(outFile, 'utf8')

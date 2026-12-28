@@ -4,6 +4,8 @@
 
 **Trae CN enterprise seat quota and billing-cycle model spend, in the Orca status bar and sidebar.**
 
+> **Unofficial community plugin.** Trae Usage is an independent community plugin for Orca. It is not made, endorsed, or supported by Trae or ByteDance. Trae and Trae CN are trademarks of their respective owners.
+
 Enterprise users often work in Orca and quit Trae CN. The Trae CN extension can only refresh while that IDE stays open. Trae Usage reads the local Trae CLI enterprise login and shows the current cycle without Trae CN running.
 
 ![Trae Usage panel in Orca's right sidebar](docs/images/overview-dark.png)
@@ -39,6 +41,8 @@ Usage data may be delayed. The TRAE enterprise console remains the source of tru
 
 ## 中文
 
+> **非官方社区插件。** Trae Usage 是独立的 Orca 社区插件，与 Trae 或字节跳动无关，未获其认可或支持。
+
 面向 **Trae CN 企业账号** 的 Orca 插件。在状态栏和右侧面板查看当前账期的席位额度和按模型花费，不需要一直开着 Trae CN。
 
 安装后从右侧栏打开 **Trae Usage**。状态栏显示已用和剩余比例。PAT 登录无法查询用量，插件会提示授权。授权会替换本机默认的 Trae CLI 登录。如果浏览器没有自动回到插件、而是显示一串验证码，打开 Trae Usage 面板，把验证码贴进去并提交。
@@ -52,6 +56,8 @@ Usage data may be delayed. The TRAE enterprise console remains the source of tru
 | `notifications:show` | Tell you when enterprise login is required. The notification cannot start login by itself. |
 
 The trusted worker reads the local Trae CLI login and calls the TRAE enterprise console. It does not send usage data anywhere else.
+
+Locale detection also reads Orca's local `profile-state.db` read-only (`src/locale.ts`) to pick up the `uiLanguage` setting. Nothing from that file is stored or sent; this will move to a Host API once one is available.
 
 ## Limits
 

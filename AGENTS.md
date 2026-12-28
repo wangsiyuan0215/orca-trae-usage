@@ -6,7 +6,7 @@ Agent-facing context for this repo. Conventions follow `orca-multi-repo-git`; th
 
 Orca plugin that shows the **current Trae CN enterprise account's billing-cycle AI usage and seat quota** in the status bar and a right-sidebar panel. Trae CN does not need to stay open.
 
-- **Plugin name:** Trae Usage (`orca-plugin.json` `name`)
+- **Plugin name:** Trae Usage (Unofficial) (`orca-plugin.json` `name`)
 - **Plugin id:** `trae-usage` (panel id `trae-usage`). The folder is `orca-trae-usage` because plugin ids cannot start with `orca-`. Loaded locally as `local.trae-usage`.
 - **Current version:** see `orca-plugin.json` (do not hardcode here)
 - **Runtime:** Orca plugin manifest v2, `pluginApi: 1`, `execution: "trusted-worker"`. Worker is TypeScript (`src/worker.ts`, Orca transpiles, no build step). Panel is components TSX (`src/panel.tsx`, `ui: "components"`). Do not switch this repo to an HTML panel. Match the Trae Usage 1.2.0 webview layout with catalog components.
@@ -59,8 +59,8 @@ Match Trae Usage 1.2.0, not the earlier survey copy about today's spend and sess
 | `scripts/typecheck.mjs` | Strict `tsc` check with `@types/node` inside git-ignored `.orca/typecheck` |
 | `.github/scripts/coverage.mjs` | 100% coverage gate: merges `NODE_V8_COVERAGE` dirs and lists every unexecuted position |
 | `.github/workflows/test.yml` | GitHub Actions: validate, types, check, test + typecheck, then the 100% coverage gate on Ubuntu and Windows; each OS job enforces the gate itself |
-| `media/icon.png` | Plugin icon (from the Trae CN extension) |
-| `media/cover.png`, `media/screenshot-*.png` | Marketplace cover and screenshots |
+| `media/icon.png` | Plugin icon (original artwork) |
+| `media/cover.png`, `media/screenshot-*.png` | Marketplace cover (original artwork, no brand marks) and screenshots |
 | `docs/images/` | README hero, panel and status-bar images |
 | `.orca/` | Generated typings, local screenshots — git-ignored |
 
