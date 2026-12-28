@@ -508,30 +508,25 @@ test('starts enterprise login, ignores normal links and logs exit', async () => 
 })
 
 test('ignores a printed link that is not a valid URL', async () => {
-  const tools = tempDir('trae-usage-bad-url-')
-  const outFile = join(tools, 'opened.jsonl')
+  const commands: string[] = []
+  const originalSpawn = cp.spawn
+  ;(cp as unknown as { spawn: unknown }).spawn = (...args: unknown[]) => {
+    commands.push(String(args[0]))
+    return (originalSpawn as (...a: unknown[]) => unknown)(...args)
+  }
+  syncBuiltinESMExports()
   try {
-    for (const name of ['open', 'xdg-open']) toolBin(tools, name, outFile)
     const chunks = [{ after: 100, text: 'Could not open a browser. https://[bad\n', stderr: true }]
-    const env = realPlatform.value === 'win32' ? {} : { PATH: tools }
     await withFakeLogin({ chunks, stayMs: 600, exitCode: 0 }, async () => {
-      await withEnv(env, async () => {
-        const logs: string[] = []
-        await startEnterpriseLogin((message) => logs.push(message))
-        await waitFor(() => logs.some((line) => line.includes('exited code=0')), 3000)
-        await sleep(200)
-        let opened = ''
-        try {
-          opened = readFileSync(outFile, 'utf8')
-        } catch {
-          opened = ''
-        }
-        assert.equal(opened, '')
-      })
+      const logs: string[] = []
+      await startEnterpriseLogin((message) => logs.push(message))
+      await waitFor(() => logs.some((line) => line.includes('exited code=0')), 3000)
+      await sleep(200)
+      assert.deepEqual(commands.filter((command) => ['open', 'xdg-open', 'rundll32'].includes(command)), [])
     })
   } finally {
-    stopLogin()
-    rmSync(tools, { recursive: true, force: true })
+    ;(cp as unknown as { spawn: unknown }).spawn = originalSpawn
+    syncBuiltinESMExports()
   }
 })
 
