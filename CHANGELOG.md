@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.4 — 2026-12-29
+
+### Bug Fixes
+
+- After the network comes back following a long outage, the status bar now refreshes automatically within about a minute instead of staying on the stale warning until clicked.
+
+### Improvements
+
+- The status bar uses Orca's built-in lightning icon, and the panel tab uses a matching line-style lightning bolt.
+- The usage-by-model table in the panel expands to show every model instead of limiting its height.
+
 ## 1.1.3 — 2026-12-28
 
 ### Improvements
