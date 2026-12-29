@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0 — 2026-12-29
+
+### Features
+
+- Orca terminal tabs and split panes now sync their titles to the active Trae CLI session title, including `/rename` updates and `/resume` switches on macOS and Linux.
+- Split pane title behavior can update only the pane title or both the pane and tab titles.
+- Clicking the usage status bar item now refreshes usage and syncs terminal titles together.
+
+### Improvements
+
+- Added settings to turn terminal title sync on or off, set the maximum title length, and preserve manually renamed tabs.
+
 ## 1.1.4 — 2026-12-29
 
 ### Bug Fixes

@@ -52,6 +52,9 @@ Match Trae Usage 1.2.0, not the earlier survey copy about today's spend and sess
 | `src/api.ts` | Console usage HTTP: quota, model usage, user info |
 | `src/usage.ts` | Billing cycle, model-usage summarize, money formatting |
 | `src/panel.tsx` | Components panel: authorize states, quota, model table |
+| `src/trae-titles.ts` | Read Trae CLI session titles (`session_index.jsonl`, `state_5.sqlite`), sanitize/truncate, protect manual renames |
+| `src/orca-terminal.ts` | Resolve local `orca` CLI, list terminals/layouts, rename tabs and panes |
+| `src/live-sessions.ts` | Bind Orca terminals to Trae CLI session files via `ps`/`lsof` (Linux `/proc`); Windows returns none |
 | `src/i18n.ts` | English source strings and Simplified Chinese for `zh*` |
 | `src/locale.ts` | Worker locale: panel-stored Orca locale, else Orca `uiLanguage` / OS locale |
 | `src/*.test.ts` / `src/panel.test.tsx` | `orca/testing` tests; mock auth files and `fetch` |
@@ -139,7 +142,7 @@ $O plugin dev watch .   # load + stream logs/reloads
 
 Plain `npx tsc -p .` is wrong here: there is no local `typescript` (npx fetches the placeholder `tsc` package) and `node` types are not in `.orca/types/tsconfig.json`. Use `node scripts/typecheck.mjs`. Tests inject a fake `traecli` through `TRAECLI_PATH` + `TRAECLI_HOME` and fake files/browsers where needed, so they pass on machines without Trae CLI. `plugin check` mounts the panel with the real worker: with an enterprise CLI login on the machine it renders live/cached usage, and without `traecli` it renders the CLI-missing state.
 
-**Coverage (required):** `.github/scripts/coverage.mjs` gates `api.ts`, `auth.ts`, `usage.ts`, `i18n.ts`, `locale.ts`, `worker.ts` and `panel.tsx` at **100%** of mapped code positions. Tests must cover every branch with mocks/fakes (platform switches via `process.platform` descriptors, fake CLIs/tools, `Date.now` skew, fake `fetch`, `node:sqlite` profile DBs) rather than skipping OS paths; each CI matrix job (Ubuntu and Windows) runs the same gate on its own coverage, and the local macOS pre-push hook runs it locally. Add a test for each new branch; never lower the gate.
+**Coverage (required):** `.github/scripts/coverage.mjs` gates `api.ts`, `auth.ts`, `usage.ts`, `i18n.ts`, `locale.ts`, `trae-titles.ts`, `orca-terminal.ts`, `live-sessions.ts`, `worker.ts` and `panel.tsx` at **100%** of mapped code positions. Tests must cover every branch with mocks/fakes (platform switches via `process.platform` descriptors, fake CLIs/tools, `Date.now` skew, fake `fetch`, `node:sqlite` profile DBs) rather than skipping OS paths; each CI matrix job (Ubuntu and Windows) runs the same gate on its own coverage, and the local macOS pre-push hook runs it locally. Add a test for each new branch; never lower the gate.
 
 ## Pre-push gate (local macOS)
 

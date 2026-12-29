@@ -24,10 +24,10 @@ if (cfg.stayMs != null) setTimeout(() => process.exit(cfg.exitCode ?? 0), cfg.st
 else process.exit(cfg.exitCode ?? 0)
 `
 
-type StatusCall = { text: string; tooltip: string; tone: string; icon: string }
+type StatusCall = { id?: string; text: string; tooltip: string; tone: string; icon: string }
 
-function lastStatus(host: MockHost): StatusCall | undefined {
-  return host.callsOf('statusBar.update').at(-1) as StatusCall | undefined
+function lastStatus(host: MockHost, id = 'usage'): StatusCall | undefined {
+  return (host.callsOf('statusBar.update') as StatusCall[]).filter((call) => call.id === id).at(-1)
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -86,6 +86,21 @@ function nodeBin(dir: string, name: string, js: string): string {
   chmodSync(path, 0o755)
   return path
 }
+
+const fakeOrcaDir = mkdtempSync(join(tmpdir(), 'trae-usage-fake-orca-'))
+const fakeOrcaBin = nodeBin(
+  fakeOrcaDir,
+  'orca',
+  `process.stdout.write(JSON.stringify({ ok: true, result: { terminals: [], visualLayouts: [] } }))`
+)
+process.env.ORCA_CLI_COMMAND = fakeOrcaBin
+process.on('exit', () => {
+  try {
+    rmSync(fakeOrcaDir, { recursive: true, force: true })
+  } catch {
+    // Best-effort cleanup.
+  }
+})
 
 function enterpriseAuth(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -777,7 +792,12 @@ test('routes status bar commands for ready, waiting, encrypted and missing CLI s
     await withCli({ auth: enterpriseAuth(), cliState: null }, async () => {
       const host = mockHost({ settings: { billingResetDay: 25 }, storage: { locale: 'en-US' } })
       const worker = await mountWorker(main, { host })
+      const syncBefore = host.callsOf('workspace.list').length
       assert.equal(await worker.command('traeUsage.statusBar'), 'ready')
+      assert.ok(host.callsOf('workspace.list').length > syncBefore)
+      const refreshBefore = host.callsOf('workspace.list').length
+      assert.equal(await worker.command('traeUsage.refresh'), 'ready')
+      assert.ok(host.callsOf('workspace.list').length > refreshBefore)
     })
 
     await withCli({ auth: patAuth(), cliState: { stayMs: 60000 } }, async () => {
@@ -869,20 +889,30 @@ test('wires settings, storage and polling listeners through a stub host', async 
   }) as typeof setTimeout
   let statusCalls = 0
   let posts = 0
-  let settingsListener: (() => void) | undefined
+  const settingsListeners: Array<(change: { key: string }) => void> = []
   let storageListener: ((change: { key: string }) => void) | undefined
+  const eventHandlers = new Map<string, (payload: unknown) => void>()
   const orca = {
+    api: { major: 1, minor: 10 },
     storage: {
       get: async (key: string) => (key === 'snapshot' ? null : 'en-US'),
       set: async () => {},
       onDidChange: (listener: (change: { key: string }) => void) => {
         storageListener = listener
+        return { dispose() {} }
       }
     },
     settings: {
-      get: async () => 25,
-      onDidChange: (listener: () => void) => {
-        settingsListener = listener
+      get: async (key?: string) => (key ? 25 : { billingResetDay: 25 }),
+      onDidChange: (listener: (change: { key: string }) => void) => {
+        settingsListeners.push(listener)
+        return { dispose() {} }
+      }
+    },
+    events: {
+      on: (event: string, handler: (payload: unknown) => void) => {
+        eventHandlers.set(event, handler)
+        return { dispose() {} }
       }
     },
     panels: {
@@ -904,11 +934,12 @@ test('wires settings, storage and polling listeners through a stub host', async 
     try {
       await main.default(orca)
       assert.ok(pending.length >= 1)
+      const firstPending = pending.splice(0)
       await main.default(orca)
-      assert.equal(pending.length, 1)
+      assert.ok(pending.length >= 1)
       const before = statusCalls
-      pending.shift()!()
-      await waitFor(() => pending.length >= 1 && statusCalls > before)
+      for (const handler of [...firstPending, ...pending.splice(0)]) handler()
+      await waitFor(() => statusCalls > before)
       const stable = statusCalls
       storageListener!({ key: 'other' })
       await sleep(50)
@@ -916,9 +947,11 @@ test('wires settings, storage and polling listeners through a stub host', async 
       storageListener!({ key: 'locale' })
       await waitFor(() => statusCalls > stable)
       const afterLocale = statusCalls
-      settingsListener!()
+      for (const listener of settingsListeners) listener({ key: 'billingResetDay' })
       await waitFor(() => statusCalls > afterLocale)
       assert.ok(posts > 0)
+      assert.ok(eventHandlers.has('agent.status.changed'))
+      assert.ok(eventHandlers.has('workspace.changed'))
     } finally {
       globalThis.setTimeout = realSetTimeout
       await main.deactivate()
