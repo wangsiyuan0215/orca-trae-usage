@@ -119,7 +119,7 @@ Rules:
 - Clicking the status bar runs a command only. Orca has no API to open this panel. Needs-auth click starts authorize; otherwise refresh.
 - Commands: `traeUsage.refresh`, `traeUsage.authorize`
 - Setting: `billingResetDay` (integer, default 25), same fallback as the Trae CN extension
-- Panel: quota, cycle, models table, refresh, authorize / waiting / error states. English source strings; `zh*` locales use Simplified Chinese. Follow `env.locale` and `env.theme`. Right-sidebar icon is the Trae mark as an inline path icon, scaled to a 24-unit viewBox so it matches neighboring tab icons; Orca draws it in the theme color. Status bar icons stay built-in names.
+- Panel: quota, cycle, models table, refresh, authorize / waiting / error states. English source strings; `zh*` locales use Simplified Chinese. Follow `env.locale` and `env.theme`. Right-sidebar icon is a line-style lightning bolt as an inline stroke path icon, scaled to a 24-unit viewBox so it matches neighboring tab icons; Orca draws it in the theme color. Status bar icons stay built-in names.
 - Refresh about every 3 minutes with jitter and backoff, matching 1.2.0. No window-focus event; the worker stays up because status bar items are contributed.
 - Notification (`notifications:show`) only reminds: click the status bar or open the Trae Usage panel.
 

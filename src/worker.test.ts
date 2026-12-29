@@ -513,6 +513,41 @@ test('handles retryable, stale and auth refresh failures plus non-Error throws',
   }
 })
 
+test('retries a stale status within two minutes so a restored network clears the warning', async () => {
+  const realSetTimeout = globalThis.setTimeout
+  const delays: number[] = []
+  globalThis.setTimeout = ((handler: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+    if ((ms ?? 0) >= 1000) {
+      delays.push(ms ?? 0)
+      return 123 as unknown as ReturnType<typeof setTimeout>
+    }
+    return realSetTimeout(handler as () => void, ms, ...args)
+  }) as typeof setTimeout
+  const restoreFetch = installFetch(() => {
+    throw new Error('network is down')
+  })
+  try {
+    const stored = {
+      enterpriseName: 'Stored Co',
+      cycle: { startAt: 1, resetAt: 2 },
+      quotaLimit: 118,
+      money: 59,
+      entries: [{ name: 'GLM', money: 59 }],
+      updatedAt: 123
+    }
+    await withCli({ auth: enterpriseAuth(), cliState: null }, async () => {
+      const host = mockHost({ settings: { billingResetDay: 25 }, storage: { locale: 'en-US', snapshot: stored } })
+      await mountWorker(main, { host })
+      assert.equal(lastStatus(host)?.tone, 'warning')
+      assert.ok(delays.length >= 1)
+      assert.ok((delays.at(-1) ?? 0) <= 2 * 60 * 1000)
+    })
+  } finally {
+    restoreFetch()
+    globalThis.setTimeout = realSetTimeout
+  }
+})
+
 test('shares one in-flight refresh and ignores notification failures', async () => {
   let calls = 0
   let release: (() => void) | null = null
@@ -815,7 +850,7 @@ test('shows loading in the status bar during a status bar click refresh', async 
       release!()
       assert.equal(await pending, 'ready')
       assert.match(lastStatus(host)?.text ?? '', /^Trae 用量：10\.00%/)
-      assert.equal(lastStatus(host)?.icon, 'gauge')
+      assert.equal(lastStatus(host)?.icon, 'zap')
     })
   } finally {
     restoreFetch()

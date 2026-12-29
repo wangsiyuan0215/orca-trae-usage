@@ -204,7 +204,7 @@ export default function Panel() {
             cells: { model: entry.name, spend: formatMoney(entry.money) }
           }))}
           emptyText={t('No usage in this billing cycle.')}
-          maxHeight="lg"
+          maxHeight="none"
         />
       </Stack>
 
