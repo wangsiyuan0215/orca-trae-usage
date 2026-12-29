@@ -2,7 +2,7 @@
 
 ![Trae Usage for Orca](docs/images/hero.png)
 
-**Trae CN enterprise seat quota and billing-cycle model spend, in the Orca status bar and sidebar.**
+**Trae CN enterprise seat quota and billing-cycle model spend, plus Trae CLI terminal title sync, in Orca.**
 
 > **Unofficial community plugin.** Trae Usage is an independent community plugin for Orca. It is not made, endorsed, or supported by Trae or ByteDance. Trae and Trae CN are trademarks of their respective owners.
 

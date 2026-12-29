@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 — 2026-12-29
+
+### Improvements
+
+- Updated the plugin description to mention Trae CLI terminal title sync.
+
 ## 1.2.0 — 2026-12-29
 
 ### Features
