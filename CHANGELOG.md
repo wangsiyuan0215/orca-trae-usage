@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2 — 2026-12-30
+
+### Bug Fixes
+
+- Terminal title sync no longer renames other Trae CLI tabs when a new terminal creates a session title; each tab follows only its own session.
+
 ## 1.2.1 — 2026-12-29
 
 ### Improvements

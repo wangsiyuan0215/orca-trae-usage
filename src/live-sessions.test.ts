@@ -188,7 +188,8 @@ test('recognizes Orca-managed terminal processes', () => {
       '200 1 ttys002 traecli',
       '300 301 ttys003 traecli',
       '301 300 ttys003 zsh',
-      '400 999 ttys004 traecli'
+      '400 999 ttys004 traecli',
+      '500 10 ?? traecli'
     ].join('\n')
   )
   assert.equal(isOrcaManagedTerminalProcess(999, table), false)
@@ -196,6 +197,7 @@ test('recognizes Orca-managed terminal processes', () => {
   assert.equal(isOrcaManagedTerminalProcess(200, table), false)
   assert.equal(isOrcaManagedTerminalProcess(300, table), false)
   assert.equal(isOrcaManagedTerminalProcess(400, table), false)
+  assert.equal(isOrcaManagedTerminalProcess(500, table), false)
 })
 
 test('parses Linux /proc environment variables', () => {
@@ -227,9 +229,13 @@ test('discovers live Trae sessions from Linux /proc files', async () => {
     mkdirSync(sessionDir, { recursive: true })
     const older = writeFileWithMtime(sessionDir, 'rollout-11111111-2222-3333-4444-555555555555.jsonl', 1000)
     const newer = writeFileWithMtime(sessionDir, 'rollout-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jsonl', 2000)
-    const psOutput = ['10 1 ttys001 /usr/bin/orca-terminal-host', '100 10 ttys001 traecli', '101 10 ttys001 traecli', '200 10 ttys001 zsh'].join(
-      '\n'
-    )
+    const psOutput = [
+      '10 1 ttys001 /usr/bin/orca-terminal-host',
+      '100 10 ttys001 traecli',
+      '101 10 ttys001 traecli',
+      '102 10 ttys001 traecli',
+      '200 10 ttys001 zsh'
+    ].join('\n')
     const realExistsSync = fs.existsSync
     const realReaddirSync = fs.readdirSync
     const realReadlinkSync = fs.readlinkSync
@@ -249,11 +255,13 @@ test('discovers live Trae sessions from Linux /proc files', async () => {
                 return 'ORCA_TERMINAL_HANDLE=term_100\0ORCA_PANE_KEY=pane_100\0ORCA_TAB_ID=tab_100\0ORCA_WORKTREE_ID=wt_100\0'
               }
               if (path === '/proc/101/environ') return 'ORCA_TAB_ID=tab_101\0'
+              if (path === '/proc/102/environ') return 'ORCA_TAB_ID=tab_102\0'
               return realReadFileSync(path, encoding)
             }) as unknown as (...args: never[]) => unknown,
             readdirSync: ((path: string) => {
-              if (path === '/proc/100/fd') return ['1', '2', '3', '4']
+              if (path === '/proc/100/fd') return ['1', '2', '3', '4', '5']
               if (path === '/proc/101/fd') throw new Error('gone')
+              if (path === '/proc/102/fd') return ['3']
               return realReaddirSync(path)
             }) as unknown as (...args: never[]) => unknown,
             readlinkSync: ((path: string) => {
@@ -261,6 +269,8 @@ test('discovers live Trae sessions from Linux /proc files', async () => {
               if (path === '/proc/100/fd/2') throw new Error('gone')
               if (path === '/proc/100/fd/3') return older
               if (path === '/proc/100/fd/4') return newer
+              if (path === '/proc/100/fd/5') return older
+              if (path === '/proc/102/fd/3') return newer
               return realReadlinkSync(path)
             }) as unknown as (...args: never[]) => unknown
           },
@@ -269,13 +279,13 @@ test('discovers live Trae sessions from Linux /proc files', async () => {
             const bindings = await discoverer.discover()
             assert.deepEqual(bindings, [
               {
-                pid: 100,
+                pid: 102,
                 agent: 'trae',
                 sessionId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-                terminalHandle: 'term_100',
-                paneKey: 'pane_100',
-                tabId: 'tab_100',
-                worktreeId: 'wt_100',
+                terminalHandle: null,
+                paneKey: null,
+                tabId: 'tab_102',
+                worktreeId: null,
                 source: 'lsof:trae-rollout'
               }
             ])
@@ -463,7 +473,7 @@ test('caches process environments and prefers the newest session file per termin
         }
         if (file === 'lsof') {
           if (round === 1) {
-            return { stdout: `p100\nn${oldFile}\nn${newFile}\np101\nn/dev/null\np104\n` }
+            return { stdout: `p100\nn${newFile}\np101\nn/dev/null\np104\nn${oldFile}\nn${newFile}\n` }
           }
           return {
             stdout: `p100\nn${newFile}\np101\nn${otherFile}\np102\nn${otherFile}\np103\nn${oldFile}\n`

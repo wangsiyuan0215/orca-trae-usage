@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "trae-usage",
   "name": "Trae Usage (Unofficial)",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Unofficial community plugin. Trae CN enterprise seat quota and billing-cycle model spend in the Orca status bar and sidebar, plus terminal title sync from Trae CLI sessions. Trae CN does not need to stay open.",
   "author": { "name": "wangsiyuan0215" },
   "repository": "https://github.com/wangsiyuan0215/orca-trae-usage",

@@ -480,6 +480,96 @@ test('matches live bindings by handle, pane key and tab id, and dedupes scans', 
   }
 })
 
+test('binds sessions from per-terminal Orca titles instead of shared-process live bindings', async () => {
+  const cliDir = makeCliDir([
+    { id: SESSION, title: 'Old session title' },
+    { id: SESSION_2, title: 'New session title' }
+  ])
+  let currentTitle = 'Terminal 1'
+  let layoutTitle = 'Terminal 1'
+  let agentTitle = '⠸ Old session title | repo'
+  const { cli, calls } = makeCli(() =>
+    snapshot([terminal({ title: currentTitle })], singleLayout('tab_1', layoutTitle))
+  )
+  const host: HostHandler = (method) =>
+    method === 'agents.list'
+      ? { agents: [agentRow({ terminalId: 'term_1', agent: 'trae', sessionId: null, title: agentTitle })] }
+      : {}
+  const { orca } = makeOrca({ host })
+  const runtime = createTitleSyncRuntime(orca, baseDeps(cli, cliDir))
+  try {
+    const wrongBinding: LiveSessionBinding = {
+      pid: 9,
+      agent: 'trae',
+      sessionId: SESSION_2,
+      terminalHandle: 'term_1',
+      paneKey: null,
+      tabId: 'tab_1',
+      worktreeId: 'wt::1',
+      source: 'test'
+    }
+    // A shared-daemon binding for the new session must not rename the old tab.
+    const oldTab = await runtime.syncTarget(
+      { workspaceId: 'wt::1', terminalId: 'term_1', sessionId: SESSION_2, forceLiveSession: true },
+      [wrongBinding]
+    )
+    assert.deepEqual(oldTab, { status: 'updated' })
+    assert.deepEqual(calls.renamed.at(-1), ['term_1', 'Old session title'])
+
+    currentTitle = '⠙ New session title | repo'
+    layoutTitle = '⠴ repo'
+    agentTitle = '⠙ New session title | repo'
+    const newTab = await runtime.syncTarget({
+      workspaceId: 'wt::1',
+      terminalId: 'term_1',
+      sessionId: SESSION,
+      forceLiveSession: true
+    })
+    assert.deepEqual(newTab, { status: 'updated' })
+    assert.deepEqual(calls.renamed.at(-1), ['term_1', 'New session title'])
+
+    // A worktree-only auto title has no hint and keeps the existing binding fallback.
+    currentTitle = 'Terminal 1'
+    layoutTitle = 'Terminal 1'
+    agentTitle = '⠴ repo'
+    const fallback = await runtime.syncTarget({
+      workspaceId: 'wt::1',
+      terminalId: 'term_1',
+      sessionId: SESSION_2,
+      forceLiveSession: true
+    })
+    assert.deepEqual(fallback, { status: 'updated' })
+    assert.deepEqual(calls.renamed.at(-1), ['term_1', 'New session title'])
+  } finally {
+    runtime.cleanup()
+    rmSync(cliDir, { recursive: true, force: true })
+  }
+})
+
+test('applies titles carried by agent status events', async () => {
+  const cliDir = makeCliDir([{ id: SESSION, title: 'Event title' }])
+  const { cli, calls } = makeCli(() =>
+    snapshot([terminal({ title: 'Terminal 1' })], singleLayout('tab_1', 'Terminal 1'))
+  )
+  const { orca, state } = makeOrca()
+  const runtime = createTitleSyncRuntime(orca, baseDeps(cli, cliDir))
+  try {
+    state.events.get('agent.status.changed')!({
+      workspaceListId: 'wt::1',
+      paneKey: 'tab_1:leaf_1',
+      terminalId: 'term_1',
+      title: '⠸ Event title | repo',
+      state: 'working',
+      receivedAt: 0
+    })
+    await waitFor(() => calls.renamed.length === 1)
+    assert.deepEqual(calls.renamed, [['term_1', 'Event title']])
+  } finally {
+    runtime.cleanup()
+    rmSync(cliDir, { recursive: true, force: true })
+  }
+})
+
 test('live scans handle disabled settings, concurrent scans, missing titles and discover failures', async () => {
   const cliDir = makeCliDir([
     { id: SESSION, title: 'Untitled' },

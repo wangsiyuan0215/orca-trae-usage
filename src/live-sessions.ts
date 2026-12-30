@@ -144,6 +144,8 @@ export function parseProcessTable(stdout: string): Map<number, ProcEntry> {
 export function isOrcaManagedTerminalProcess(pid: number, table: ReadonlyMap<number, ProcEntry>): boolean {
   const self = table.get(pid)
   if (!self) return false
+  // Detached sessions and shared daemons have no controlling terminal and inherit one terminal's env.
+  if (/^\?+$/.test(self.tty)) return false
 
   let cur = self.ppid
   const visited = new Set<number>([pid])
@@ -316,16 +318,19 @@ export function createLiveSessionDiscoverer(options: LiveSessionDiscovererOption
         const files = filesByPid.get(pid)
         if (!files || files.length === 0) continue
 
-        let best: { sessionId: string; mtime: number; source: string } | null = null
+        const sessions = new Map<string, { sessionId: string; mtime: number; source: string }>()
         for (const filePath of files) {
           const hit = extractSessionFromOpenFile(agent, filePath)
           if (!hit) continue
           const mtime = safeMtimeMs(filePath)
-          if (!best || mtime > best.mtime) {
-            best = { ...hit, mtime }
+          const previous = sessions.get(hit.sessionId)
+          if (!previous || mtime > previous.mtime) {
+            sessions.set(hit.sessionId, { ...hit, mtime })
           }
         }
-        if (!best) continue
+        // A process with several open Trae sessions is a shared app-server daemon, not one terminal.
+        if (sessions.size !== 1) continue
+        const best = sessions.values().next().value as { sessionId: string; mtime: number; source: string }
 
         const targetKey = env.terminalHandle ?? env.paneKey ?? `pid:${pid}`
         const candidate: LiveSessionBinding = {
